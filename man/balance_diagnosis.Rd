@@ -75,7 +75,10 @@ A \code{pdm_balance_diagnosis} list:
 \item{gap}{The mean year's rain, flow and potential evaporation (mm), the range of
 flow Fu's curve allows, the gap outside it and its kind (\code{"deficit"}, \code{"excess"},
 \code{"closes"}, or \code{"not assessed"} without a complete year), the bounds from rain and
-flow, and the gap left once each and both are taken off.}
+flow, the gap left once each and both are taken off, and the rainfall factors the
+balance allows (\code{fc_water_low}, \code{fc_water_high}: those that put the flow inside Fu's
+range) and the rain evidence allows (\code{fc_rain_low}, \code{fc_rain_high}), for
+\code{\link[=fc_range]{fc_range()}}.}
 \item{years}{The reference series' years, from \code{\link[=water_balance]{water_balance()}}, with the gap.}
 \item{series}{Each rain series' mean year over the steps every series covers.}
 \item{floods}{Each event's peak, rain, quick flow, runoff ratio, season and whether it

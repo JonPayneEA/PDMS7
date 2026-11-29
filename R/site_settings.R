@@ -105,7 +105,8 @@ read_site_settings <- function(x) {
     peak_tolerance = pick("peak_tolerance"),
     peak_tolerance_cap = pick("peak_tolerance_cap"),
     mask_quality = pick("mask_quality"),
-    mask_periods = pick("mask_periods"))
+    mask_periods = pick("mask_periods"),
+    choices = pick("choices"))
   path <- normalizePath(x)
   .check_site_settings(flat, path, dirname(path))
 }
@@ -308,17 +309,54 @@ read_site_settings <- function(x) {
   if (!s$effort %in% c("quick", "standard", "thorough")) {
     fail("effort must be quick, standard or thorough, not '", s$effort, "'.")
   }
-  fc <- s$rainfall_factor
-  s$rainfall_factor <- if (is.null(fc) || identical(fc, "fixed") || identical(fc, 1) ||
-                           identical(fc, 1L)) {
+  # choices: auto takes every automatic choice a setting left unset; manual, the default, leaves
+  # each at its own default. A setting given in the file wins either way.
+  s$choices <- as.character(or(s$choices, "manual"))
+  if (length(s$choices) != 1 || !s$choices %in% c("auto", "manual")) {
+    fail("choices must be auto or manual.")
+    s$choices <- "manual"
+  }
+  # Read by exact name throughout: `$` would partial-match rainfall_factor to its _reason.
+  fc <- s[["rainfall_factor", exact = TRUE]]
+  # Settings read again in R: a factor this check resolved from auto, unchanged since, is still
+  # auto, so it keeps its reason and its review; one changed in R counts as given.
+  if (isTRUE(s[["rainfall_factor_from_auto", exact = TRUE]]) &&
+      identical(fc, s[["rainfall_factor_auto_value", exact = TRUE]])) {
+    fc <- "auto"
+  }
+  if (is.null(fc)) fc <- if (identical(s$choices, "auto")) "auto" else "fixed"
+  s$rainfall_factor_review <- FALSE
+  s$rainfall_factor_from_auto <- identical(fc, "auto")
+  if (identical(fc, "auto")) {
+    decided <- s$calibration_inputs$rainfall_factor
+    if (is.null(decided)) {
+      s$rainfall_factor_reason <- paste("auto, but there is no rain comparison's decision to",
+                                        "take (rain_comparison:): fixed at 1")
+      fc <- "fixed"
+    } else {
+      s$rainfall_factor_reason <- paste("auto, from the rain comparison:", decided$reason)
+      s$rainfall_factor_review <- isTRUE(decided$review)
+      fc <- if (is.null(decided$range)) "fixed" else decided$range
+    }
+  } else if (identical(fc, "fixed") || identical(fc, 1) || identical(fc, 1L)) {
+    s$rainfall_factor_reason <- "fixed at 1 in the settings"
+  } else {
+    s$rainfall_factor_reason <- "a range given in the settings"
+  }
+  # Kept as an element even when NULL, so it never vanishes from the list.
+  s["rainfall_factor"] <- list(if (is.null(fc) || identical(fc, "fixed") || identical(fc, 1) ||
+                                   identical(fc, 1L)) {
     NULL
   } else if (is.numeric(fc) && length(fc) == 2 && all(is.finite(fc)) && fc[1] > 0 &&
              fc[1] < fc[2]) {
     as.numeric(fc)
   } else {
-    fail("rainfall_factor must be fixed, or a range such as [0.9, 1.3].")
+    fail("rainfall_factor must be fixed, auto, or a range such as [0.9, 1.3].")
     NULL
-  }
+  })
+  s["rainfall_factor_auto_value"] <- list(if (s$rainfall_factor_from_auto) {
+    s[["rainfall_factor", exact = TRUE]]
+  })
   th <- s$thresholds
   if (is.list(th) && length(th) && !is.data.frame(th)) {
     ok <- vapply(th, function(t) !is.null(t$name) && is.numeric(t$value), logical(1))
@@ -399,7 +437,10 @@ print.pdm_site_settings <- function(x, ...) {
   cat("  Validation:   ", window(x$validation), "\n", sep = "")
   cat("  Effort:       ", x$effort, "\n", sep = "")
   cat("  Rain factor:  ", if (is.null(x$rainfall_factor)) "fixed at 1" else
-        paste("searched from", window(x$rainfall_factor)), "\n", sep = "")
+        paste("searched from", window(round(x$rainfall_factor, 3))),
+      " (", x$rainfall_factor_reason, ")", if (isTRUE(x$rainfall_factor_review)) ", for review",
+      "\n", sep = "")
+  cat("  Choices:      ", x$choices, "\n", sep = "")
   cat("  Rain error:   storms ", round(100 * x$rain_error), "% out, typically",
       if (isTRUE(x$rain_error_from_comparison)) ", from the rain comparison", "\n", sep = "")
   cat("  Forecasts:    ", switch(x$forecast_use,

@@ -114,7 +114,7 @@ test_that("an event whose peak is masked is dropped whole; one masked in its rec
 
 test_that("a project registers the mask and the tolerance, and every search scores by them", {
   folder <- tempfile("mask-")
-  defer_to(function() unlink(folder, recursive = TRUE), environment()) # nolint: object_usage_linter.
+  defer_to(function() unlink(folder, recursive = TRUE), environment()) # nolint
   as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
   d <- log_data() # nolint: object_usage_linter.
   start_calibration_project(folder, "Test", "1", "Testing", 20, "Owner", "Steward")
