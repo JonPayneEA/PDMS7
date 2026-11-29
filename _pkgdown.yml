@@ -251,6 +251,8 @@ reference:
   - clock_check
   - gauge_influence
   - flow_quality
+  - pet_check
+  - oudin_pet
   - preparation_notes
 - title: Calibration
   contents:

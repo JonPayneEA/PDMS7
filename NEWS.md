@@ -1,3 +1,21 @@
+# pdmS7 0.63.0
+
+- **The PET checked against the temperature.** The new `oudin_pet()` gives Oudin's
+  temperature-based potential evaporation, from the day's mean air temperature and the FAO-56
+  extraterrestrial radiation. The new `pet_check()` sets a supplied PET series against it over
+  the whole days the two share, as a total and month by month. Its verdict:
+  - the PET reads high, at over 1.25 times Oudin's;
+  - the PET reads low, at under 0.8 times;
+  - the seasons look wrong, when the monthly means correlate under 0.9;
+  - in line;
+  - not assessed, with under a year shared.
+
+  Oudin's formula is rough, so only a wide departure counts.
+- **In `compare_rain.R`:** a `temperature_file` setting in `rain.yml` turns the check on.
+  `latitude` defaults to the boundary's centroid. The result shows under "The data" and is
+  written to `pet_check_by_month.csv`. A PET out of line goes to `calibration_inputs.yml` as a
+  warning, since the water balance and the rainfall factor rest on it.
+
 # pdmS7 0.62.0
 
 - **Where the flow's quality codes fall.** The new `flow_quality()` counts a flow record's

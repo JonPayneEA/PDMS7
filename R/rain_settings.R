@@ -21,7 +21,7 @@
     area_km2 = NA_real_, step_hours = 0.25, catchment_boundary = "catchment.shp",
     grid_spacing_m = 500,
     data_folder = "data", output_folder = "rain_comparison", flow_file = "flow.csv",
-    pet_file = "pet.csv",
+    pet_file = "pet.csv", temperature_file = NULL, latitude = NULL,
     period_from = "2015-10-01", period_to = "2024-10-01", year_start_month = 1,
     gauge_source = "hydrology_api", search_radius_km = NULL, gauge_ids = NULL,
     gauges = data.frame(name = c("gauge_A", "gauge_B", "gauge_C"),
@@ -237,6 +237,9 @@ read_rain_settings <- function(x) {
   one("grid_spacing_m", "number", check = positive, advice = "a spacing in metres above 0")
   for (key in c("data_folder", "output_folder")) one(key, "text", advice = "a folder")
   for (key in c("flow_file", "pet_file")) one(key, "text", advice = "a file name in data_folder")
+  one("temperature_file", "text", nullable = TRUE, advice = "a file name in data_folder, or null")
+  one("latitude", "number", nullable = TRUE, check = function(x) x >= -90 && x <= 90,
+      advice = "degrees north, or null to take it from the boundary")
   date("period_from")
   date("period_to")
   if (is.character(s$period_from) && is.character(s$period_to)) {

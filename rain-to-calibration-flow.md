@@ -1,7 +1,7 @@
 # From rain gauges to a calibrated PDM
 
 How the repositories, scripts, settings files and outputs fit together, as they stand at pdmS7
-0.62.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
+0.63.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
 
 ## 1. Who owns what
 
@@ -63,7 +63,8 @@ flowchart TB
   A["Settings<br/>read_rain_settings()"] --> B["Boundary and gauges<br/>search, then download with reach.io"]
   B --> C["Read and line up<br/>one time step, one period"]
   C --> QC["The flow's quality codes<br/>flow_quality()"]
-  QC --> D["Long-term average grid<br/>gauges corrected to it (optional)"]
+  QC --> PE["The PET against the temperature<br/>pet_check(), oudin_pet()"]
+  PE --> D["Long-term average grid<br/>gauges corrected to it (optional)"]
   D --> E["Catchment averages<br/>thiessen, equal, idw, multiquadric,<br/>kriging, ked_lta"]
   E --> F["H19 radar<br/>h19, h19_bias, h19_season,<br/>multiquadric_h19, ked_h19<br/>test_season_factors()"]
   F --> G["The checks, every series<br/>gaps, water balance, double-mass,<br/>quick response, event by event,<br/>weights, radar against gauges"]
@@ -74,7 +75,6 @@ flowchart TB
   I --> J["Where the balance fails<br/>balance_diagnosis() (with the area that<br/>would close the gap), check_flow_record(),<br/>rating_follow_up(), candidate rating,<br/>rating_uncertainty()"]
   J --> K["Hand-off<br/>fc_range(), mask periods,<br/>rating band<br/>write_calibration_inputs()"]
   K --> L["One report<br/>write_report(summary =)"]
-  P4["planned:<br/>PET check"] -.-> J
 ```
 
 ## 4. How calibration scores the data
@@ -134,6 +134,6 @@ flowchart TB
 | 0.60.0 | What each gauge adds: `gauge_influence()`, drop-one-gauge | Built |
 | 0.61.0 | The area that would close the balance's gap | Built |
 | 0.62.0 | Where the flow's quality codes fall: `flow_quality()` | Built |
-| next | The PET check | Planned |
+| 0.63.0 | The PET checked against the temperature: `pet_check()` | Built |
 | later | Refactor phases 2 and 3: sections as functions, then `compare_rain(settings)` | Planned |
 | later | The mask and tolerance in the Pareto and Bayesian calibrations and the stress tests; `choices` in `calibrate_batch()` | Follow-ups |
