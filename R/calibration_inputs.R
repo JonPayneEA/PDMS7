@@ -36,6 +36,8 @@
 #' @param rating_band `NULL`, or the rating's band for the peak tolerance: a data frame of `q`
 #'   (m3/s), `lower` (a share, 0 or below) and `upper` (0 or above).
 #' @param rating_band_source Where the band came from, recorded beside it.
+#' @param rainfall_factor `NULL`, or the rainfall factor's decision from [fc_range()]: its
+#'   `decision`, `range` (`NULL` when fixed), `reason` and `review`.
 #' @return `path`, invisibly.
 #' @export
 #' @examples
@@ -46,7 +48,8 @@
 #' cat(readLines(f), sep = "\n")
 write_calibration_inputs <- function(path, rain, period, step_hours, rain_error = NA_real_,
                                      warnings = character(0), made_by = "pdmS7", mask = NULL,
-                                     rating_band = NULL, rating_band_source = NULL) {
+                                     rating_band = NULL, rating_band_source = NULL,
+                                     rainfall_factor = NULL) {
   .check(is.character(path) && length(path) == 1 && nzchar(path), "path must be one file")
   .check(is.character(rain) && length(rain) >= 1 && !is.null(names(rain)) &&
            all(nzchar(names(rain))) && !anyNA(rain) && !anyDuplicated(names(rain)),
@@ -80,6 +83,16 @@ write_calibration_inputs <- function(path, rain, period, step_hours, rain_error 
            reason = as.character(mask$reason[i]))
     })
   }
+  if (!is.null(rainfall_factor)) {
+    .check(is.list(rainfall_factor) && is.character(rainfall_factor$decision),
+           "rainfall_factor must be the result of fc_range()")
+    out$rainfall_factor <- list(decision = rainfall_factor$decision,
+                                range = if (!is.null(rainfall_factor$range)) {
+                                  as.numeric(rainfall_factor$range)
+                                },
+                                reason = as.character(rainfall_factor$reason),
+                                review = isTRUE(rainfall_factor$review))
+  }
   if (!is.null(rating_band) && nrow(rating_band)) {
     out$rating_band <- list(source = as.character(rating_band_source %||% "not recorded"),
                             q = as.numeric(rating_band$q),
@@ -111,7 +124,8 @@ write_calibration_inputs <- function(path, rain, period, step_hours, rain_error 
 #'   `step_hours`, `rain` (a named list of absolute paths, the first to calibrate on),
 #'   `rain_error` (`NA` if none), `warnings` (text, possibly empty), `mask` (a data frame of
 #'   `from`, `to` and `reason`, or `NULL`), `rating_band` (a data frame of `q`, `lower` and
-#'   `upper`, or `NULL`) and `rating_band_source`.
+#'   `upper`, or `NULL`), `rating_band_source` and `rainfall_factor` (the decision from
+#'   [fc_range()], or `NULL`).
 #' @export
 #' @examples
 #' folder <- file.path(tempdir(), "rain_comparison")
@@ -160,7 +174,15 @@ read_calibration_inputs <- function(x) {
                               lower = as.numeric(unlist(raw$rating_band$lower)),
                               upper = as.numeric(unlist(raw$rating_band$upper)))
                  },
-                 rating_band_source = as.character(raw$rating_band$source %||% "")),
+                 rating_band_source = as.character(raw$rating_band$source %||% ""),
+                 rainfall_factor = if (!is.null(raw$rainfall_factor)) {
+                   list(decision = as.character(raw$rainfall_factor$decision),
+                        range = if (length(raw$rainfall_factor$range) == 2) {
+                          as.numeric(unlist(raw$rainfall_factor$range))
+                        },
+                        reason = as.character(raw$rainfall_factor$reason %||% ""),
+                        review = isTRUE(raw$rainfall_factor$review))
+                 }),
             class = "pdm_calibration_inputs")
 }
 
@@ -175,6 +197,13 @@ print.pdm_calibration_inputs <- function(x, ...) {
   }
   if (is.finite(x$rain_error)) cat("  Rain error: ", x$rain_error, "\n", sep = "")
   if (!is.null(x$mask)) cat("  Mask: ", nrow(x$mask), " periods to leave out\n", sep = "")
+  if (!is.null(x$rainfall_factor)) {
+    cat("  Rainfall factor: ", x$rainfall_factor$decision,
+        if (!is.null(x$rainfall_factor$range)) {
+          sprintf(" over %.3f to %.3f", x$rainfall_factor$range[1], x$rainfall_factor$range[2])
+        },
+        if (x$rainfall_factor$review) " (for review)", "\n", sep = "")
+  }
   if (!is.null(x$rating_band)) {
     cat("  Rating band: ", nrow(x$rating_band), " flows, from ", x$rating_band_source, "\n",
         sep = "")

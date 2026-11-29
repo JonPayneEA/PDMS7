@@ -101,6 +101,9 @@
 #'   the band came from) and `reason` (why this tolerance). Every search then scores a
 #'   simulated flow inside the band as a perfect fit. Leave it `NULL` when the forecasts go
 #'   back through the same rating.
+#' @param decisions `NULL`, or the choices a run made for itself, each a list of `name`,
+#'   `chosen`, `reason`, `review` (`TRUE` where a person should look) and `setting` (what to
+#'   change to override it), recorded for [review_calibration()].
 #' @param rating Rating table for level thresholds: a CSV path or data frame with `stage_m`
 #'   and `q_m3s`. Levels outside it are refused, not extrapolated. Stored like the data.
 #' @param event_tolerance_h,event_gap_h,event_min_duration_h Event matching settings in
@@ -269,7 +272,7 @@ register_data <- function(project, forcing, observed, calibration, validation = 
                           event_tolerance_h = 6, event_gap_h = 24, event_min_duration_h = 0,
                           test = NULL, highest_gauged_m3s = NULL, wettest_years = 2,
                           tie_tolerance = 0.02, markers = c("QMED", "Q1", "Q5"), mask = NULL,
-                          peak_tolerance = NULL) {
+                          peak_tolerance = NULL, decisions = NULL) {
   author <- .identity("custodian")
   path <- .project_path(project)
   forcing_data <- .as_forcing(forcing)
@@ -296,6 +299,9 @@ register_data <- function(project, forcing, observed, calibration, validation = 
   .check(is.null(mask) || (inherits(mask, "pdm_calibration_mask") &&
                              length(mask$keep) == nrow(forcing_data)),
          "mask must come from calibration_mask(), one value for each row of the forcing")
+  .check(is.null(decisions) || (is.list(decisions) && all(vapply(decisions, function(d) {
+    is.list(d) && all(c("name", "chosen", "reason") %in% names(d))
+  }, logical(1)))), "decisions must be a list of {name, chosen, reason, review, setting}")
   if (!is.null(peak_tolerance)) {
     .check(is.list(peak_tolerance) && is.data.frame(peak_tolerance$band) &&
              .scalar(peak_tolerance$factor, 0) && .scalar(peak_tolerance$cap, 0, 1),
@@ -367,6 +373,13 @@ register_data <- function(project, forcing, observed, calibration, validation = 
       reasoning = as.character(reasoning)
     )
     if (length(preparation)) body$preparation <- preparation
+    if (length(decisions)) {
+      body$decisions <- lapply(decisions, function(d) {
+        list(name = as.character(d$name), chosen = as.character(d$chosen),
+             reason = as.character(d$reason), review = isTRUE(d$review),
+             setting = as.character(d$setting %||% ""))
+      })
+    }
     body
   })
   logger::log_info("Registered data {entry$id}: {summary$rows} rows")

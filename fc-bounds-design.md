@@ -1,6 +1,6 @@
 # The rainfall factor's range from the balance diagnosis: design
 
-Status: draft for approval. No code is written until this is agreed.
+Status: agreed 2026-11-29, with the decisions below; built in pdmS7 0.59.0.
 
 ## The problem
 
@@ -119,10 +119,43 @@ Expected values from closed forms:
 - Changing the default from `fixed` to `auto`.
 - Any change to the PDM.
 
-## Open questions for you
+## Decisions
 
-1. When the ranges do not overlap, the draft searches the rain evidence's range only. Would you
-   rather it stopped and asked, so a person decides how much of the gap is the rain's?
-2. Should the range always be widened to include 1, as drafted, so the search can always choose
-   "no change"? Or should it be left exactly as the evidence gives it?
-3. Is `fixed` the right default for now, with `auto` as the opt-in?
+Agreed on 2026-11-29:
+
+1. **No stopping.** Where the two ranges do not overlap, the search uses the rain evidence's
+   range and the run is marked for review. Across many sites a stop would hold up every one; a
+   review afterwards lets a person decide, then re-run only the sites that need it.
+2. **The range is widened to include 1**, so the search can always choose no change.
+3. **`fixed` stays the default**, with `auto` as the opt-in.
+
+## Part 4: choices, review and re-run
+
+**`choices: auto | manual`** in `site.yml`. `auto` takes every automatic choice a setting
+leaves unset: today that is `rainfall_factor`, which becomes `auto`. The peak tolerance and the
+mask decide for themselves already. A setting given in the file wins either way. `manual`, the
+default, leaves each setting at its own default, so nothing changes for an existing
+`site.yml`.
+
+**Every automatic choice is recorded** with the data (`register_data(decisions = )`): what was
+chosen, why, whether a person should look, and the setting that overrides it. The choices are
+the rainfall factor, the peak tolerance, the mask and the `choices` mode.
+
+**`review_calibration(project)`** reads a project's log and lists, reviews first:
+
+- each recorded choice, for review where it says so;
+- each parameter at a bound of its search; `fc` at a bound says the balance wanted more than
+  the rain evidence allows;
+- validation more than 0.1 below calibration.
+
+Each line names the setting to change. `calibrate_site.R` writes the list to `review.csv` and
+puts the reviews at the head of `summary.md`.
+
+**`review_batch(output)`** stacks the list for every project in a `calibrate_batch()` output,
+reviews first, then by basin. A project that cannot be read is listed, not dropped.
+
+**Re-running** is changing the setting and running again into a new output folder, with
+`previous_project` set to the first run's project, so the summary sets the two side by side.
+
+`calibrate_batch()` does not read a site's settings or a rain comparison, so `choices` applies
+to `calibrate_site.R`. `review_batch()` works for any batch.

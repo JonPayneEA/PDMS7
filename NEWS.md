@@ -1,3 +1,27 @@
+# pdmS7 0.59.0
+
+- **The rainfall factor's range from the balance diagnosis** (fc-bounds-design.md).
+  `balance_diagnosis()` now gives the factors the water balance allows (those that put the flow
+  inside Fu's range, a closed-form root at each end) and those the rain evidence allows.
+  `fc_range()` decides between them:
+  - fixed at 1 when the balance closes or was not judged;
+  - searched over the overlap, widened to include 1, when the rain is a likely or possible
+    cause;
+  - fixed and marked for review when the rain is unlikely, as `fc` would hide another fault;
+  - searched over the rain evidence alone and marked for review when the two do not overlap.
+
+  `compare_rain.R` hands the decision over in `calibration_inputs.yml`. `site.yml`'s
+  `rainfall_factor` takes `auto`. `fixed` stays the default.
+- **`choices: auto | manual`** in `site.yml`. `auto` takes every automatic choice a setting
+  leaves unset; any setting given still wins. `manual`, the default, changes nothing.
+- **Review, then re-run.** Every automatic choice is recorded with the data
+  (`register_data(decisions = )`). The new `review_calibration()` lists those choices,
+  parameters at their bounds (the rainfall factor at a bound included) and validation well
+  below calibration, reviews first, each with the setting that overrides it. `review_batch()`
+  does the same for every site of a batch, in one table. `calibrate_site.R` writes the list to
+  `review.csv` and puts the reviews at the head of its summary. A reviewer changes the setting
+  and runs again, with `previous_project` set to compare.
+
 # pdmS7 0.58.0
 
 - **The calibration mask and the peak tolerance** (calibration-mask-design.md). Calibration now

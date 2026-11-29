@@ -78,7 +78,8 @@ register_data(
   tie_tolerance = 0.02,
   markers = c("QMED", "Q1", "Q5"),
   mask = NULL,
-  peak_tolerance = NULL
+  peak_tolerance = NULL,
+  decisions = NULL
 )
 
 select_structure(project, configuration, reasoning)
@@ -236,6 +237,10 @@ reasons, so the log shows what was left out and why.}
 the band came from) and \code{reason} (why this tolerance). Every search then scores a
 simulated flow inside the band as a perfect fit. Leave it \code{NULL} when the forecasts go
 back through the same rating.}
+
+\item{decisions}{\code{NULL}, or the choices a run made for itself, each a list of \code{name},
+\code{chosen}, \code{reason}, \code{review} (\code{TRUE} where a person should look) and \code{setting} (what to
+change to override it), recorded for \code{\link[=review_calibration]{review_calibration()}}.}
 
 \item{configuration}{A configuration list or the path of a YAML configuration file.}
 

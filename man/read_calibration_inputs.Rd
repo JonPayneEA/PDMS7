@@ -14,7 +14,8 @@ A \code{pdm_calibration_inputs} list: \code{file}, \code{made_by}, \code{made_on
 \code{step_hours}, \code{rain} (a named list of absolute paths, the first to calibrate on),
 \code{rain_error} (\code{NA} if none), \code{warnings} (text, possibly empty), \code{mask} (a data frame of
 \code{from}, \code{to} and \code{reason}, or \code{NULL}), \code{rating_band} (a data frame of \code{q}, \code{lower} and
-\code{upper}, or \code{NULL}) and \code{rating_band_source}.
+\code{upper}, or \code{NULL}), \code{rating_band_source} and \code{rainfall_factor} (the decision from
+\code{\link[=fc_range]{fc_range()}}, or \code{NULL}).
 }
 \description{
 Reads \code{calibration_inputs.yml}, as \code{\link[=write_calibration_inputs]{write_calibration_inputs()}} writes it, and checks that

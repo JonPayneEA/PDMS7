@@ -86,7 +86,10 @@
 #'     \item{gap}{The mean year's rain, flow and potential evaporation (mm), the range of
 #'       flow Fu's curve allows, the gap outside it and its kind (`"deficit"`, `"excess"`,
 #'       `"closes"`, or `"not assessed"` without a complete year), the bounds from rain and
-#'       flow, and the gap left once each and both are taken off.}
+#'       flow, the gap left once each and both are taken off, and the rainfall factors the
+#'       balance allows (`fc_water_low`, `fc_water_high`: those that put the flow inside Fu's
+#'       range) and the rain evidence allows (`fc_rain_low`, `fc_rain_high`), for
+#'       [fc_range()].}
 #'     \item{years}{The reference series' years, from [water_balance()], with the gap.}
 #'     \item{series}{Each rain series' mean year over the steps every series covers.}
 #'     \item{floods}{Each event's peak, rain, quick flow, runoff ratio, season and whether it
@@ -225,6 +228,13 @@ balance_diagnosis <- function(time, flow, rain, pet, area_km2, floods, reference
                     gap_after_flow_mm = gap_at(0, flow_bound),
                     left_after_bounds_mm = gap_at(rain_bound, flow_bound),
                     years = nrow(whole))
+  # The rainfall factors the balance and the rain evidence each allow (fc-bounds-design.md):
+  # the water's, those that put the flow inside Fu's range, from a root at each end of omega;
+  # the rain's, the series' own bounds as shares of the mean year's rain.
+  gap$fc_water_low <- .fc_root(Q, P, E, omega[1])
+  gap$fc_water_high <- .fc_root(Q, P, E, omega[2])
+  gap$fc_rain_low <- if (is.finite(P) && P > 0) 1 - rain_high / P else NA_real_
+  gap$fc_rain_high <- if (is.finite(P) && P > 0) 1 + rain_low / P else NA_real_
 
   # The events: each one's runoff ratio on the reference series, its peak and season, and
   # whether it peaked above the top of the rating.
@@ -246,6 +256,90 @@ balance_diagnosis <- function(time, flow, rain, pet, area_km2, floods, reference
 
 # The flow, mm, Fu's curve gives for rain P and potential evaporation E with parameter w.
 .fu_flow <- function(P, E, w) P - P * .fu(E / P, w)
+
+# The rainfall factor fc at which Fu's curve, with parameter w, gives the flow Q from rain fc P:
+# the curve's flow rises with the rain, so there is one root; NA where there is none in reach.
+.fc_root <- function(Q, P, E, w, interval = c(0.05, 10)) {
+  if (!all(is.finite(c(Q, P, E))) || P <= 0 || Q < 0) return(NA_real_)
+  f <- function(fc) .fu_flow(fc * P, E, w) - Q
+  ends <- f(interval)
+  if (!all(is.finite(ends)) || prod(sign(ends)) > 0) return(NA_real_)
+  stats::uniroot(f, interval, tol = 1e-12)$root
+}
+
+#' The rainfall factor's range, from the balance diagnosis
+#'
+#' Whether to search the rainfall factor `fc` in calibration, and over what range, from what the
+#' water balance and the rain evidence each allow (fc-bounds-design.md). `fc` multiplies the
+#' rain, so a range too wide lets it hide a fault that is not the rain's, such as a rating that
+#' reads low, and a range too narrow leaves the model with rain it cannot balance.
+#'
+#' - The balance closes, or was not assessed: `fc` fixed at 1.
+#' - The balance fails, and the rain is a likely or possible suspect: searched over the overlap
+#'   of the water's range (the factors that put the flow inside Fu's range) and the rain's (the
+#'   series' own bounds), widened to include 1.
+#' - The ranges do not overlap: searched over the rain's alone, and marked for review, as some of
+#'   the gap is another suspect's.
+#' - The balance fails and the rain is unlikely: `fc` fixed at 1, marked for review, as the gap
+#'   is another suspect's and `fc` would hide it.
+#'
+#' @param diagnosis A [balance_diagnosis()].
+#' @return A list: `range` (`NULL` when fixed, else the lower and upper factor), `decision`
+#'   (`"fixed"`, `"searched"` or `"searched, rain evidence only"`), `reason` (one sentence),
+#'   `review` (`TRUE` when a person should look) and the four bounds it came from.
+#' @examples
+#' # A diagnosis's gap, built by hand: a deficit the rain could explain.
+#' d <- structure(list(
+#'   gap = data.frame(kind = "deficit", fc_water_low = 0.80, fc_water_high = 0.92,
+#'                    fc_rain_low = 0.85, fc_rain_high = 1.05),
+#'   suspects = data.frame(suspect = "rain", verdict = "likely")),
+#'   class = "pdm_balance_diagnosis")
+#' fc_range(d)$range
+#' @seealso [balance_diagnosis()]
+#' @export
+fc_range <- function(diagnosis) {
+  .check(inherits(diagnosis, "pdm_balance_diagnosis"), "diagnosis must be a balance_diagnosis()")
+  g <- diagnosis$gap
+  bounds <- c(water_low = g$fc_water_low %||% NA, water_high = g$fc_water_high %||% NA,
+              rain_low = g$fc_rain_low %||% NA, rain_high = g$fc_rain_high %||% NA)
+  rain <- diagnosis$suspects$verdict[diagnosis$suspects$suspect == "rain"]
+  rain <- if (length(rain)) rain[1] else "not assessed"
+  out <- function(range, decision, reason, review) {
+    list(range = range, decision = decision, reason = reason, review = review, bounds = bounds)
+  }
+  if (!g$kind %in% c("deficit", "excess")) {
+    return(out(NULL, "fixed", if (identical(g$kind, "closes")) {
+      "the water balance closes, so nothing asks the rain to change: fixed at 1"
+    } else {
+      "no complete year, so the balance was not judged: fixed at 1"
+    }, FALSE))
+  }
+  if (!rain %in% c("likely", "possible")) {
+    return(out(NULL, "fixed", sprintf(paste(
+      "the balance shows a %s but the rain is %s as its cause: fixed at 1, as a searched",
+      "factor would hide the fault that is there"), g$kind, rain), TRUE))
+  }
+  widen <- function(r) c(min(r[1], 1), max(r[2], 1))
+  rain_r <- unname(bounds[c("rain_low", "rain_high")])
+  water_r <- unname(bounds[c("water_low", "water_high")])
+  if (anyNA(rain_r)) {
+    return(out(NULL, "fixed", "the rain's bounds could not be worked out: fixed at 1", TRUE))
+  }
+  lo <- max(rain_r[1], water_r[1], na.rm = TRUE)
+  hi <- min(rain_r[2], water_r[2], na.rm = TRUE)
+  if (!anyNA(water_r) && lo <= hi) {
+    return(out(widen(c(lo, hi)), "searched", sprintf(paste(
+      "the balance shows a %s and the rain is %s as its cause: searched where the balance",
+      "(%.3f to %.3f) and the rain evidence (%.3f to %.3f) agree, widened to include 1"),
+      g$kind, rain, water_r[1], water_r[2], rain_r[1], rain_r[2]), FALSE))
+  }
+  out(widen(rain_r), "searched, rain evidence only", sprintf(paste(
+    "the balance shows a %s and the rain is %s as its cause, but the rain evidence (%.3f to",
+    "%.3f) cannot close it (the balance asks %s): searched over the rain's range, widened to",
+    "include 1, and the rest of the gap left to another suspect"), g$kind, rain, rain_r[1],
+    rain_r[2], if (anyNA(water_r)) "for more than Fu's curve reaches" else
+      sprintf("%.3f to %.3f", water_r[1], water_r[2])), TRUE)
+}
 
 # What the record check found, as plain numbers; NA where not given or not assessed.
 .diagnosis_record <- function(rc) {

@@ -232,3 +232,24 @@ test_that("the rating's own band is a flow bound, combined with the stage error"
   expect_error(balance_diagnosis(days, as_flow(2.3), list(ref = rain), pet, 100, make_floods(),
                                  rating_band = c(0.1, 0.2)), "rating_band")
 })
+
+test_that("the diagnosis gives the rainfall factors the balance and the rain allow", {
+  # The slow-loss case above: flow 0.3 mm a day, the reference the lowest series.
+  flow <- as_flow(0.3)
+  d <- balance_diagnosis(days, flow, list(ref = rain, other = 1.1 * rain), pet, 100,
+                         make_floods(), water_year_start = 1)
+  P <- d$gap$rain_mm
+  E <- d$gap$pet_mm
+  Q <- d$gap$flow_mm
+  # Each water root puts Fu's flow on the observed flow, at its end of omega.
+  expect_equal(fu_flow(d$gap$fc_water_low * P, E, 1.5), Q, tolerance = 1e-8)
+  expect_equal(fu_flow(d$gap$fc_water_high * P, E, 3.5), Q, tolerance = 1e-8)
+  # The rain's bounds are its own as shares of the mean year: 0 mm high gives exactly 1.
+  expect_equal(d$gap$fc_rain_low, 1 - d$gap$rain_could_be_high_mm / P)
+  expect_equal(d$gap$fc_rain_low, 1)
+  expect_equal(d$gap$fc_rain_high, 1 + d$gap$rain_could_be_low_mm / P)
+  # The rain is unlikely here, so fc is fixed and the run marked for review.
+  r <- fc_range(d)
+  expect_null(r$range)
+  expect_true(r$review)
+})

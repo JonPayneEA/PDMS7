@@ -14,7 +14,8 @@ write_calibration_inputs(
   made_by = "pdmS7",
   mask = NULL,
   rating_band = NULL,
-  rating_band_source = NULL
+  rating_band_source = NULL,
+  rainfall_factor = NULL
 )
 }
 \arguments{
@@ -44,6 +45,9 @@ missed and the flow off the applied rating.}
 (m3/s), \code{lower} (a share, 0 or below) and \code{upper} (0 or above).}
 
 \item{rating_band_source}{Where the band came from, recorded beside it.}
+
+\item{rainfall_factor}{\code{NULL}, or the rainfall factor's decision from \code{\link[=fc_range]{fc_range()}}: its
+\code{decision}, \code{range} (\code{NULL} when fixed), \code{reason} and \code{review}.}
 }
 \value{
 \code{path}, invisibly.

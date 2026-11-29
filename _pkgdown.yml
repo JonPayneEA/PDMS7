@@ -270,6 +270,9 @@ reference:
   - calibration_mask
   - peak_band
   - tolerate
+  - fc_range
+  - review_calibration
+  - review_batch
   - pdm_sensitivity
   - compare_forecasts
   - split_sample_test
