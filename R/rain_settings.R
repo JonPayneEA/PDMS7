@@ -29,6 +29,7 @@
                         x = NA_real_, y = NA_real_),
     thiessen_weights = NULL,
     rain_methods = .rain_methods_known,
+    drop_one_gauge = TRUE,
     lta_rain_file = NULL, lta_correction = "none", correction_from = "2010-10-01",
     correction_to = "2024-10-01",
     radar_folder = NULL, radar_pattern = "^[0-9]{14}.*\\.nc$", radar_scan_only = FALSE,
@@ -275,6 +276,7 @@ read_rain_settings <- function(x) {
   }
   named("thiessen_weights", "number", "{\"254336TP\": 0.264, \"SS92F014\": 0.737}")
   several("rain_methods")
+  one("drop_one_gauge", "flag", advice = "true or false")
   bad <- setdiff(s$rain_methods, .rain_methods_known)
   if (length(bad)) {
     fail("rain_methods holds ", paste(bad, collapse = ", "), ", which the script does not ",

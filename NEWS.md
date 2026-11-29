@@ -1,3 +1,22 @@
+# pdmS7 0.60.0
+
+- **What each gauge adds: drop-one-gauge.** The new `gauge_influence()` scores a catchment
+  average rebuilt without each of its gauges in turn, as the full average is scored: the runoff
+  ratio, the quick-response correlation and the events missed. Each gauge gets a verdict:
+  - **harms**: the average follows the river better without it;
+  - **helps**: worse without it, or more events missed;
+  - **adds little**: neither.
+- **In `compare_rain.R`** (`drop_one_gauge: true` in `rain.yml`, on by default):
+  - it runs on each gauge-only average recommended for calibration: thiessen, equal, equal_all
+    and idw, plus the multiquadric and kriging with four gauges or more;
+  - if only radar merges are recommended, the best-ranked gauge-only average stands in;
+  - it writes `drop_one_gauge.csv` and `drop_one_gauge.png`, a section in the report and the
+    summary, and how long it took;
+  - a gauge that harms the series to calibrate on is passed to calibration as a warning.
+
+  On the synthetic test catchment, a gauge moved three hours late is found harming the
+  average, and the other two helping.
+
 # pdmS7 0.59.0
 
 - **The rainfall factor's range from the balance diagnosis** (fc-bounds-design.md).
