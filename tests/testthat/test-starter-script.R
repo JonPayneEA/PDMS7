@@ -186,7 +186,8 @@ test_that("the rain comparison parses, stops until the area is set, and names it
   # fails (balance_years, flood_ratio_vs_rain, record_curves and candidate_band), and the
   # largest events' windows (flood_windows).
   notes <- sub("^\\s*# HOW TO READ ", "", grep("^\\s*# HOW TO READ ", code, value = TRUE))
-  expect_length(notes, 16)
+  # And drop_one_gauge.png, what each gauge adds.
+  expect_length(notes, 17)
   written <- code[!grepl("^\\s*#", code)]
   for (name in notes) {
     expect_true(any(grepl(sprintf('"%s"', name), written, fixed = TRUE)), info = name)
@@ -347,6 +348,9 @@ test_that("the rain comparison says how sure its order is and what to calibrate 
   expect_true(any(grepl("season_factors <- radar_season_factors(factor_pairs)", code,
                         fixed = TRUE)))
   expect_true(any(grepl("radar_season_factors.csv", code, fixed = TRUE)))
+  # What each gauge adds: drop-one-gauge on the averages recommended.
+  expect_true(any(grepl("r <- gauge_influence(c(list(full = rains[[m]]), without), flow, floods,",
+                        code, fixed = TRUE)))
   # And tested out of sample, on alternate water years.
   tested <- "factor_test <- test_season_factors(factor_pairs, water_year_start = 10)"
   expect_true(any(grepl(tested, code, fixed = TRUE)))

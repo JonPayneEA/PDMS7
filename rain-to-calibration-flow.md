@@ -1,7 +1,7 @@
 # From rain gauges to a calibrated PDM
 
 How the repositories, scripts, settings files and outputs fit together, as they stand at pdmS7
-0.59.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
+0.60.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
 
 ## 1. Who owns what
 
@@ -66,13 +66,13 @@ flowchart TB
   D --> E["Catchment averages<br/>thiessen, equal, idw, multiquadric,<br/>kriging, ked_lta"]
   E --> F["H19 radar<br/>h19, h19_bias, h19_season,<br/>multiquadric_h19, ked_h19<br/>test_season_factors()"]
   F --> G["The checks, every series<br/>gaps, water balance, double-mass,<br/>quick response, event by event,<br/>weights, radar against gauges"]
-  G --> CL["Gauges' clocks<br/>clock_check()"]
+  G --> DO["What each gauge adds<br/>gauge_influence()"]
+  DO --> CL["Gauges' clocks<br/>clock_check()"]
   CL --> H["Ranking and<br/>recommended for calibration"]
   H --> I["Radar by season<br/>radar_by_season()"]
   I --> J["Where the balance fails<br/>balance_diagnosis(), check_flow_record(),<br/>rating_follow_up(), candidate rating,<br/>rating_uncertainty()"]
   J --> K["Hand-off<br/>fc_range(), mask periods,<br/>rating band<br/>write_calibration_inputs()"]
   K --> L["One report<br/>write_report(summary =)"]
-  P2["planned:<br/>drop-one-gauge"] -.-> G
   P4["planned:<br/>area that would close<br/>the gap; PET check"] -.-> J
   P5["planned:<br/>flow quality codes<br/>in the record check"] -.-> J
 ```
@@ -130,7 +130,8 @@ flowchart TB
 | 0.56.0 | Radar factors tested out of sample: `test_season_factors()` | Merged |
 | 0.57.0 | One report; `summary.md` its marked blocks | Merged |
 | 0.58.0 | Calibration mask and peak tolerance | Merged |
-| 0.59.0 | Rainfall factor's range, `choices: auto`, the review list | Merged; pipeline copy #52 open |
-| next | Drop-one-gauge; the area that closes the gap; the PET check; flow quality codes in the record check | Planned |
+| 0.59.0 | Rainfall factor's range, `choices: auto`, the review list | Merged |
+| 0.60.0 | What each gauge adds: `gauge_influence()`, drop-one-gauge | Built |
+| next | The area that closes the gap; the PET check; flow quality codes in the record check | Planned |
 | later | Refactor phases 2 and 3: sections as functions, then `compare_rain(settings)` | Planned |
 | later | The mask and tolerance in the Pareto and Bayesian calibrations and the stress tests; `choices` in `calibrate_batch()` | Follow-ups |

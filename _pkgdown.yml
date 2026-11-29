@@ -249,6 +249,7 @@ reference:
   - radar_season_factors
   - test_season_factors
   - clock_check
+  - gauge_influence
   - preparation_notes
 - title: Calibration
   contents:
