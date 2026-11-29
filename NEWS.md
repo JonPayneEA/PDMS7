@@ -1,3 +1,22 @@
+# pdmS7 0.66.0
+
+- **The batch scored as a site is** (`mask-routes-design.md`, the last of its three steps).
+  `basin.yml` takes the keys a site's settings take for how a calibration is scored and what
+  it may choose for itself:
+  - `forecast_use`, `peak_tolerance` and `peak_tolerance_cap`;
+  - `rating_band`, a CSV of `q`, `lower` and `upper` in the basin folder;
+  - `mask_periods` and `mask_quality`, the latter for codes in a `quality` column of `flow.csv`;
+  - `rain_comparison`, for a comparison's mask, band and rainfall factor;
+  - `rainfall_factor` and `choices`.
+
+  Each basin's mask, tolerance and decisions are registered with its data, so every stage
+  scores alike and `review_batch()` lists what each basin chose. A rainfall factor range joins
+  `overrides` for that basin. A basin that gives none of these keys runs exactly as before.
+- **One reader for both.** `read_site_settings()` and the batch resolve these keys with the
+  same internal code. The new `scoring_inputs()` builds the mask, the peak tolerance and the
+  decisions from them. `calibrate_site.R` and `calibrate_batch()` both call it, in place of
+  the script's own block.
+
 # pdmS7 0.65.0
 
 - **The mask in the Bayesian calibration** (`mask-routes-design.md`). `calibrate_bayes()`

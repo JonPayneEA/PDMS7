@@ -300,6 +300,7 @@ reference:
   contents:
   - new_site
   - read_site_settings
+  - scoring_inputs
   - read_rain_settings
   - write_calibration_inputs
   - read_calibration_inputs

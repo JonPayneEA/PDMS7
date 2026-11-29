@@ -84,6 +84,22 @@ calibration it had.
 folder) and \code{snow} are optional.
 }
 
+\strong{Scoring.} \code{basin.yml} takes the keys a site's settings take for how a calibration is scored
+and what it may choose for itself, read by the same code (\code{\link[=read_site_settings]{read_site_settings()}}):
+\itemize{
+\item \code{forecast_use}, \code{peak_tolerance} and \code{peak_tolerance_cap}: the peak tolerance;
+\item \code{rating_band}: the rating's band, a CSV of \code{q}, \code{lower} and \code{upper} in the folder;
+\item \code{mask_periods} (\verb{\{from, to, reason\}}) and \code{mask_quality} (codes in a \code{quality} column of
+\code{flow.csv}): the calibration mask;
+\item \code{rain_comparison}: a \code{compare_rain.R} output folder, for its mask, band and rainfall factor;
+\item \code{rainfall_factor} (fixed, auto, or a range) and \code{choices} (auto or manual).
+}
+
+\code{\link[=scoring_inputs]{scoring_inputs()}} builds the mask, the tolerance and the decisions from them, and they are
+registered with the basin's data, so every stage scores alike and \code{\link[=review_batch]{review_batch()}} lists
+what each basin chose. A rainfall factor range joins \code{overrides} for that basin. A basin
+that gives none of these keys runs exactly as before them.
+
 \strong{Snow.} For a basin with \code{snow: true} in \code{basin.yml}, \code{forcing.csv} also needs a
 \code{temperature} column (deg C), and \code{rain} holds all precipitation. The PACK snow model turns
 them into the rain and melt reaching the ground, with fixed parameters: the default preset,

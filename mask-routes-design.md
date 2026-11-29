@@ -113,7 +113,8 @@ runs exactly as it did.
 
 The shared code is the part of `read_site_settings()` that resolves these keys. It moves into
 one internal function, `.scoring_settings()`, which both `read_site_settings()` and
-`.basin_meta()` call. `calibrate_site.R`'s block that builds the mask and the decisions moves
+`.basin_meta()` call. A basin with none of the keys registers no mask, tolerance or decisions
+at all. `calibrate_site.R`'s block that builds the mask and the decisions moves
 into an exported helper, `scoring_inputs()`, so the script and the batch build them the same
 way.
 

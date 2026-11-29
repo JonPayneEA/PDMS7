@@ -4,7 +4,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-01
-# Modified:     2026-11-01 - Add batch calibration
+# Modified:     2026-11-29 - the scoring keys of a site's settings in basin.yml
+#               2026-11-01 - Add batch calibration
 # Tier:         1
 # Inputs:       A folder of basin folders (forcing.csv, flow.csv, basin.yml)
 # Outputs:      One calibration project per basin; batch-status.csv
@@ -32,6 +33,21 @@
 #'   `gauge`, `validation`, `test`, `config` (a YAML configuration file in the folder),
 #'   `headline`, `thresholds` (a list of `name`, `value`, `unit`), `rating` (a CSV in the
 #'   folder) and `snow` are optional.
+#'
+#' **Scoring.** `basin.yml` takes the keys a site's settings take for how a calibration is scored
+#' and what it may choose for itself, read by the same code ([read_site_settings()]):
+#'
+#' - `forecast_use`, `peak_tolerance` and `peak_tolerance_cap`: the peak tolerance;
+#' - `rating_band`: the rating's band, a CSV of `q`, `lower` and `upper` in the folder;
+#' - `mask_periods` (`{from, to, reason}`) and `mask_quality` (codes in a `quality` column of
+#'   `flow.csv`): the calibration mask;
+#' - `rain_comparison`: a `compare_rain.R` output folder, for its mask, band and rainfall factor;
+#' - `rainfall_factor` (fixed, auto, or a range) and `choices` (auto or manual).
+#'
+#' [scoring_inputs()] builds the mask, the tolerance and the decisions from them, and they are
+#' registered with the basin's data, so every stage scores alike and [review_batch()] lists
+#' what each basin chose. A rainfall factor range joins `overrides` for that basin. A basin
+#' that gives none of these keys runs exactly as before them.
 #'
 #' **Snow.** For a basin with `snow: true` in `basin.yml`, `forcing.csv` also needs a
 #' `temperature` column (deg C), and `rain` holds all precipitation. The PACK snow model turns
@@ -158,7 +174,62 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
   .check(.scalar(meta$area_km2, 0, strict = TRUE), "basin.yml needs a positive area_km2")
   .check(length(meta$calibration) == 2L, "basin.yml needs calibration: [start, end]")
   meta$folder <- folder
+  meta$scoring <- .basin_scoring(meta, id)
   meta
+}
+
+# The basin.yml keys for how a basin is scored and what it may choose for itself, as in a
+# site's settings (mask-routes-design.md).
+.basin_scoring_keys <- c("forecast_use", "peak_tolerance", "peak_tolerance_cap", "rating_band",
+                         "rain_comparison", "rainfall_factor", "mask_periods", "mask_quality",
+                         "choices")
+
+# A basin's scoring settings, resolved by the code that reads a site's (.scoring_settings()), or
+# NULL when basin.yml gives none of the keys: the basin then runs exactly as before them.
+.basin_scoring <- function(meta, id) {
+  given <- intersect(.basin_scoring_keys, names(meta))
+  if (!length(given)) return(NULL)
+  problems <- character(0)
+  fail <- function(...) problems <<- c(problems, paste0(...))
+  # Every key present, NULL where not given, so no `$` can partial-match a longer name.
+  s <- lapply(stats::setNames(.basin_scoring_keys, .basin_scoring_keys),
+              function(k) meta[[k, exact = TRUE]])
+  within <- function(p) {
+    if (grepl("^(/|~|[A-Za-z]:|\\\\)", p)) path.expand(p) else file.path(meta$folder, p)
+  }
+  inputs <- NULL
+  if (!is.null(s$rain_comparison)) {
+    inputs <- tryCatch(read_calibration_inputs(within(as.character(s$rain_comparison))),
+                       error = function(e) {
+                         fail("rain_comparison: ", conditionMessage(e), ".")
+                         NULL
+                       })
+  }
+  s$calibration_inputs <- inputs
+  band <- NULL
+  band_file <- s[["rating_band", exact = TRUE]]
+  if (!is.null(band_file)) {
+    path <- within(as.character(band_file))
+    band <- if (file.exists(path)) as.data.frame(data.table::fread(path)) else NULL
+    if (is.null(band) || !all(c("q", "lower", "upper") %in% names(band))) {
+      fail("rating_band must be a CSV of q, lower and upper in the basin folder: ", path, ".")
+      band <- NULL
+    }
+  }
+  s <- .scoring_settings(s, inputs, fail, band,
+                         if (!is.null(band)) paste("the basin's", basename(band_file)))
+  if (length(problems)) {
+    stop("basin.yml for ", id, " needs fixing:\n", paste0("- ", problems, collapse = "\n"),
+         call. = FALSE)
+  }
+  s
+}
+
+# The bounds' overrides for a basin: the batch's, with the basin's rainfall factor range.
+.basin_overrides <- function(meta, spec) {
+  fc <- meta$scoring[["rainfall_factor", exact = TRUE]]
+  if (is.null(fc)) return(spec$overrides)
+  utils::modifyList(spec$overrides %||% list(), list(fc = fc))
 }
 
 # The basin's configuration (its own file, or the batch default) with the basin's area applied.
@@ -212,14 +283,21 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
     forcing <- .batch_snow(ctx, forcing)
     on.exit(unlink(forcing), add = TRUE)
   }
-  register_data(ctx$project, forcing,
-                file.path(m$folder, "flow.csv"), calibration = unlist(m$calibration),
+  flow <- file.path(m$folder, "flow.csv")
+  # The mask, the peak tolerance and the decisions, built as calibrate_site.R builds them.
+  scoring <- if (!is.null(m$scoring)) {
+    record <- data.table::fread(flow)
+    scoring_inputs(m$scoring, .as_forcing(forcing)$time, unlist(m$calibration),
+                   quality = if ("quality" %in% names(record)) as.character(record$quality))
+  }
+  register_data(ctx$project, forcing, flow, calibration = unlist(m$calibration),
                 validation = unlist(m$validation), test = unlist(m$test),
                 headline = m$headline %||% "nse", thresholds = .basin_thresholds(m),
                 rating = if (!is.null(m$rating)) file.path(m$folder, m$rating),
                 highest_gauged_m3s = m$highest_gauged_m3s,
                 wettest_years = m$wettest_years %||% 2,
-                tie_tolerance = m$tie_tolerance %||% 0.02)
+                tie_tolerance = m$tie_tolerance %||% 0.02, mask = scoring$mask,
+                peak_tolerance = scoring$peak_tolerance, decisions = scoring$decisions)
 }
 
 # Snow basins: PACK, at fixed parameters, turns precipitation and temperature into the rain
@@ -288,7 +366,8 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
   if (ctx$spec$staged) {
     return(.batch_staged(ctx, entries, staged_fits))
   }
-  .batch_calibrate(ctx$project, ctx$id, ctx$spec, ctx$reasoning)
+  .batch_calibrate(ctx$project, ctx$id, ctx$spec, ctx$reasoning,
+                   .basin_overrides(ctx$meta, ctx$spec))
 }
 
 # Runs the stages not yet in the log, each starting from the stage before. Finished stages are
@@ -296,8 +375,9 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
 .batch_staged <- function(ctx, entries, done) {
   structure <- .latest(entries, "structure_selected")
   config <- structure$configuration
-  stages <- pdm_stages(config, ctx$spec$overrides, ctx$spec$exclude)
-  bounds <- calibration_bounds(config, ctx$spec$overrides, ctx$spec$exclude)
+  overrides <- .basin_overrides(ctx$meta, ctx$spec)
+  stages <- pdm_stages(config, overrides, ctx$spec$exclude)
+  bounds <- calibration_bounds(config, overrides, ctx$spec$exclude)
   labels <- vapply(done, function(e) e$stage, character(1))
   parent <- structure$id
   for (i in seq_along(stages)) {
@@ -348,10 +428,10 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
 )
 
 # One automatic calibration of every parameter in the bounds table, with the batch settings.
-.batch_calibrate <- function(project, id, spec, reasoning) {
+.batch_calibrate <- function(project, id, spec, reasoning, overrides = spec$overrides) {
   entries <- .read_entries(.project_path(project))
   structure <- .latest(entries, "structure_selected")
-  bounds <- calibration_bounds(structure$configuration, spec$overrides, spec$exclude)
+  bounds <- calibration_bounds(structure$configuration, overrides, spec$exclude)
   log_auto_calibration(
     project, parent = structure$id, lower = stats::setNames(bounds$lower, bounds$path),
     upper = stats::setNames(bounds$upper, bounds$path), objective = spec$objective,
