@@ -197,6 +197,9 @@ plot shows and what should worry you.
 
 ### Which rain series to use
 
+How the rain comparison, its hand-off and the site calibration fit together, with the review
+loop and what is planned, is drawn in [rain-to-calibration-flow.md](rain-to-calibration-flow.md).
+
 `inst/scripts/compare_rain.R` builds catchment rainfall from the rain gauges several ways
 (Thiessen weights, equal weights, multiquadric), sets every series against one flow record,
 from the data alone, and ranks them: the water balance, double-mass curves, how closely the
