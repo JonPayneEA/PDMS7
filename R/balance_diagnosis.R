@@ -89,7 +89,9 @@
 #'       flow, the gap left once each and both are taken off, and the rainfall factors the
 #'       balance allows (`fc_water_low`, `fc_water_high`: those that put the flow inside Fu's
 #'       range) and the rain evidence allows (`fc_rain_low`, `fc_rain_high`), for
-#'       [fc_range()].}
+#'       [fc_range()]; and the catchment area on which the flow would fit Fu's range
+#'       (`area_low_km2`, `area_high_km2`, beside the `area_km2` given), as a boundary
+#'       drawn wrong or groundwater crossing it would move it.}
 #'     \item{years}{The reference series' years, from [water_balance()], with the gap.}
 #'     \item{series}{Each rain series' mean year over the steps every series covers.}
 #'     \item{floods}{Each event's peak, rain, quick flow, runoff ratio, season and whether it
@@ -235,6 +237,13 @@ balance_diagnosis <- function(time, flow, rain, pet, area_km2, floods, reference
   gap$fc_water_high <- .fc_root(Q, P, E, omega[2])
   gap$fc_rain_low <- if (is.finite(P) && P > 0) 1 - rain_high / P else NA_real_
   gap$fc_rain_high <- if (is.finite(P) && P > 0) 1 + rain_low / P else NA_real_
+  # The catchment area that would close the gap: the flow's volume is fixed, so its depth is
+  # Q A / A' on an area A', and it falls inside Fu's range for A' from Q A / q_high to Q A /
+  # q_low. A boundary drawn wrong, or groundwater crossing it, moves the area by that much.
+  ok_area <- all(is.finite(c(Q, q_low, q_high))) && Q > 0 && q_low > 0
+  gap$area_km2 <- area_km2
+  gap$area_low_km2 <- if (ok_area) Q * area_km2 / q_high else NA_real_
+  gap$area_high_km2 <- if (ok_area) Q * area_km2 / q_low else NA_real_
 
   # The events: each one's runoff ratio on the reference series, its peak and season, and
   # whether it peaked above the top of the rating.
@@ -252,6 +261,29 @@ balance_diagnosis <- function(time, flow, rain, pet, area_km2, floods, reference
   structure(list(suspects = suspects, gap = gap, years = years, series = series, floods = fl,
                  flood_summary = fs, change = wb$change, record = rec),
             class = "pdm_balance_diagnosis")
+}
+
+# The sentence on the catchment area that would close the gap: within a quarter of the area
+# given, a boundary drawn wrong or groundwater crossing it could explain it; further off, the
+# area alone is unlikely to.
+.area_evidence <- function(gap) {
+  area_km2 <- gap$area_km2
+  lo <- gap$area_low_km2
+  hi <- gap$area_high_km2
+  if (!isTRUE(is.finite(lo)) || !isTRUE(is.finite(hi))) return(NULL)
+  # A deficit needs a smaller area, so both ends lie below the area given and the upper is the
+  # nearer; an excess, a larger one, and the lower is nearer.
+  near <- if (gap$kind == "deficit") hi else lo
+  share <- near / area_km2 - 1
+  sprintf(paste("the flow would fit Fu's range on a catchment of %.1f to %.1f km2 against the",
+                "%.1f km2 given (%+.0f%% at the nearer end): %s"),
+          lo, hi, area_km2, 100 * share,
+          if (abs(share) <= 0.25) {
+            paste("a boundary drawn wrong, or groundwater crossing it, could explain the gap:",
+                  "check the boundary and the geology")
+          } else {
+            "more than a boundary error is likely to explain"
+          })
 }
 
 # The flow, mm, Fu's curve gives for rain P and potential evaporation E with parameter w.
@@ -591,7 +623,8 @@ fc_range <- function(diagnosis) {
       },
       if (!isTRUE(is.finite(flow_bound))) {
         "the flow's own error was not assessed (no record check or rating band)"
-      })
+      },
+      .area_evidence(gap))
   }
 
   # A change over time.

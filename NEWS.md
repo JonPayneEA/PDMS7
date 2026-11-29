@@ -1,3 +1,17 @@
+# pdmS7 0.61.0
+
+- **The area that would close the gap.** `balance_diagnosis()` now gives the catchment area on
+  which the flow would fit Fu's range (`area_low_km2` to `area_high_km2`, beside `area_km2`).
+  The flow's volume is fixed, so its depth scales as one over the area, and the range is
+  `Q A / q_high` to `Q A / q_low`, in closed form.
+  - The slow-loss suspect's evidence says how far the nearer end is from the area given.
+  - Within a quarter, a boundary drawn wrong or groundwater crossing it could explain the gap,
+    and the evidence says to check the boundary and the geology.
+  - Further off, the area alone is unlikely to.
+
+  `compare_rain.R` reports the area under "Where the balance fails", in the report and the
+  summary, and passes it to calibration as a warning when it is within a quarter.
+
 # pdmS7 0.60.0
 
 - **What each gauge adds: drop-one-gauge.** The new `gauge_influence()` scores a catchment

@@ -253,3 +253,38 @@ test_that("the diagnosis gives the rainfall factors the balance and the rain all
   expect_null(r$range)
   expect_true(r$review)
 })
+
+test_that("the area that would close the gap, by the closed form", {
+  # The slow-loss case: flow 0.3 mm a day on 100 km2. The flow's volume is fixed, so on an
+  # area A' its depth is Q x 100 / A'; it reaches Fu's range for A' = Q x 100 / q_high to
+  # Q x 100 / q_low, q at w = 1.5 and 3.5.
+  flow <- as_flow(0.3)
+  d <- balance_diagnosis(days, flow, list(ref = rain, other = 1.1 * rain), pet, 100,
+                         make_floods(), water_year_start = 1)
+  P <- d$gap$rain_mm
+  E <- d$gap$pet_mm
+  Q <- d$gap$flow_mm
+  expect_equal(d$gap$area_low_km2, Q * 100 / fu_flow(P, E, 1.5))
+  expect_equal(d$gap$area_high_km2, Q * 100 / fu_flow(P, E, 3.5))
+  # Q is 0.3 mm a day against about 2.5 to 3.1 the curve allows: an area of about 10 to 12
+  # km2, far below 100, so more than a boundary error.
+  expect_lt(d$gap$area_high_km2, 15)
+  slow <- d$suspects$evidence[grepl("^slow loss", d$suspects$suspect)]
+  expect_match(slow, "more than a boundary error is likely to explain")
+})
+
+test_that("an area a little off closes the gap, and says so", {
+  # Flow 2.2 mm a day: just under Fu's lower limit (about 2.54 at w = 3.5), so an area some
+  # 13% smaller would close it: within a quarter, so a boundary or groundwater could.
+  flow <- as_flow(2.2)
+  d <- balance_diagnosis(days, flow, list(ref = rain, other = 1.1 * rain), pet, 100,
+                         make_floods(), water_year_start = 1)
+  expect_identical(d$gap$kind, "deficit")
+  expect_equal(d$gap$area_low_km2 / 100, d$gap$flow_mm / fu_flow(d$gap$rain_mm, d$gap$pet_mm, 1.5))
+  # The nearer end is the upper: 2.2 x 365.25 / q at w = 3.5, about 86.7 km2, -13%.
+  expect_equal(d$gap$area_high_km2, d$gap$flow_mm * 100 / fu_flow(d$gap$rain_mm, d$gap$pet_mm,
+                                                                  3.5))
+  slow <- d$suspects$evidence[grepl("^slow loss", d$suspects$suspect)]
+  expect_match(slow, "-13% at the nearer end")
+  expect_match(slow, "a boundary drawn wrong, or groundwater crossing it, could explain the gap")
+})
