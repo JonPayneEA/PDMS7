@@ -7,7 +7,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-18
-# Modified:     2026-11-18 - First version
+# Modified:     2026-11-29 - the calibration mask; the autoregression restarts after a gap
+#               2026-11-18 - First version
 # Tier:         1
 # Inputs:       A configuration, forcing, observed flow, bounds and priors
 # Outputs:      A pdm_bayes result: posterior samples, diagnostics, the best set
@@ -95,24 +96,29 @@ priors_from_table <- function(table, widen = 1) {
   )
 }
 
+# The pairs of consecutive errors the lag-1 autoregression is fitted on: `prev` and `cur`, the
+# errors at t - 1 and t, wherever both are scored. A missing or masked step breaks the record,
+# so the first error after a gap starts a new run and pairs with nothing: the autoregression
+# never links the last error before a gap to the first after it.
+.ar1_pairs <- function(e) {
+  n <- length(e)
+  if (n < 2L) return(list(prev = numeric(0), cur = numeric(0)))
+  both <- is.finite(e[-n]) & is.finite(e[-1])
+  list(prev = e[-n][both], cur = e[-1][both])
+}
+
 # The log likelihood of Box-Cox flow errors that follow a lag-1 autoregression: e[t] = rho e[t-1]
 # + a[t], a[t] independent normal with variance s2. rho and s2 are set to their best values for
 # the errors given (rho the lag-1 regression of e on itself, s2 the mean squared innovation),
 # which gives -(m / 2) (log(2 pi s2) + 1) for the m innovations. With `ar1 = FALSE`, rho is 0.
 # Hourly errors are strongly autocorrelated; treating them as independent would make the
-# posterior far too sure of itself.
+# posterior far too sure of itself. `e` is the error at every step, missing where a step is not
+# scored; each run of scored steps adds the innovations of its own pairs (.ar1_pairs()).
 .boxcox_ar1_loglik <- function(e, ar1 = TRUE) {
-  e <- e[is.finite(e)]
-  m <- length(e) - 1L
+  fit <- .error_model(e, ar1)
+  m <- fit$m
   if (m < 2L) return(-Inf)
-  rho <- if (ar1) {
-    den <- sum(e[-length(e)]^2)
-    if (den > 0) sum(e[-1] * e[-length(e)]) / den else 0
-  } else {
-    0
-  }
-  a <- e[-1] - rho * e[-length(e)]
-  s2 <- mean(a^2)
+  s2 <- fit$s2
   if (!is.finite(s2) || s2 <= 0) return(-Inf)
   -(m / 2) * (log(2 * pi * s2) + 1)
 }
@@ -149,10 +155,17 @@ priors_from_table <- function(table, widen = 1) {
 #' @param temper Power on the likelihood, in (0, 1].
 #' @param warmup,log_scale,start,baseflow_fraction,soil_fraction As in [calibrate_pdm()].
 #' @param seed Random seed; the caller's random state is restored.
+#' @param mask The calibration mask ([calibration_mask()]), as in [calibrate_pdm()]: masked
+#'   flow is left out of the likelihood. The autoregression restarts after every gap, masked or
+#'   missing, so it never links the errors either side of one.
+#' @param band Not taken: a peak band ([peak_band()]) has no place in a likelihood, where an
+#'   error inside it would read as zero and the posterior narrow at the peaks. Leave it `NULL`;
+#'   with a peak tolerance in force elsewhere, the parameter band is for the rated flow.
 #' @return A `pdm_bayes` list: `samples` (the post-burn-in sets, with `log_likelihood` and
 #'   `log_posterior`), `summary` (each parameter's mean, standard deviation, 5%, 50% and 95%
 #'   points and `rhat`), `best` (the configuration of the highest posterior), `error_model`
-#'   (the best set's error autocorrelation `rho` and innovation variance `s2`), `acceptance`,
+#'   (the best set's error autocorrelation `rho`, innovation variance `s2` and number of
+#'   innovations `m`), `acceptance`, `masked_steps` (steps after the warm-up the mask left out),
 #'   and the settings, for [posterior_band()].
 #' @examples
 #' rain <- synthetic_rain("2021-01-01", years = 1, dt = 1, seed = 2)
@@ -170,8 +183,13 @@ calibrate_bayes <- function(config, forcing, observed, lower, upper, priors = li
                             generations = 1000L, chains = 3L, lambda = 0.5, log_offset = 0.01,
                             ar1 = TRUE, temper = 1, warmup = 0L, log_scale = character(0),
                             start = c("flow", "soil"), baseflow_fraction = 0.7,
-                            soil_fraction = 0.5, seed = 1L) {
+                            soil_fraction = 0.5, seed = 1L, mask = NULL, band = NULL) {
   start <- match.arg(start)
+  .check(is.null(band), paste(
+    "calibrate_bayes() takes no peak band: inside the band the error would read as zero, the",
+    "likelihood as a perfect fit, and the posterior would narrow at the flows the rating knows",
+    "least. Calibrate without it; the parameter band is then for the rated flow"))
+  .check_mask_band(mask, NULL, length(observed))
   .check(.named_bounds(lower, upper), "Supply finite, uniquely named ordered bounds")
   .check(.whole(generations, 10, 1e7) && .whole(chains, 2, 100),
          "generations must be at least 10 and chains at least 2")
@@ -181,7 +199,15 @@ calibrate_bayes <- function(config, forcing, observed, lower, upper, priors = li
   priors <- lapply(stats::setNames(names(lower), names(lower)),
                    function(p) priors[[p]] %||% prior_uniform())
   keep <- is.finite(observed) & seq_along(observed) > warmup
+  if (!is.null(mask)) keep <- keep & mask
   .check(sum(keep) > 10L, "Too few observed flows after the warm-up")
+  # The error at every step, missing where a step is not scored, so that the autoregression
+  # restarts after each gap.
+  errors <- function(sim) {
+    e <- rep(NA_real_, length(observed))
+    e[keep] <- boxcox_flow(sim[keep], lambda, log_offset) - zo
+    e
+  }
   zo <- boxcox_flow(observed[keep], lambda, log_offset)
   box <- .search_box(lower, upper, log_scale)
   logged <- names(lower) %in% log_scale
@@ -206,16 +232,17 @@ calibrate_bayes <- function(config, forcing, observed, lower, upper, priors = li
     if (is.null(sim) || any(!is.finite(sim[keep])) || any(sim[keep] + log_offset <= 0)) {
       return(c(-Inf, -Inf))
     }
-    ll <- .boxcox_ar1_loglik(boxcox_flow(sim[keep], lambda, log_offset) - zo, ar1)
+    ll <- .boxcox_ar1_loglik(errors(sim), ar1)
     c(ll, temper * ll + lp)
   }
   run <- .with_seed(seed, .dream_zs(target, length(lower), generations, chains))
   out <- .bayes_result(run, box, names(lower), build, list(
     priors = priors, lambda = lambda, log_offset = log_offset, ar1 = ar1, temper = temper,
-    settings = settings, warmup = warmup, config = config
+    settings = settings, warmup = warmup, config = config,
+    masked_steps = if (!is.null(mask)) sum(seq_along(observed) > warmup & !mask) else 0L
   ))
   best_sim <- simulate(out$best)
-  out$error_model <- .error_model(boxcox_flow(best_sim[keep], lambda, log_offset) - zo, ar1)
+  out$error_model <- .error_model(errors(best_sim), ar1)
   out
 }
 
@@ -376,11 +403,13 @@ posterior_band <- function(x, forcing, draws = 100L, probs = c(0.05, 0.5, 0.95),
 }
 
 # The error model of a set: the lag-1 autocorrelation and innovation variance of its Box-Cox
-# errors, as the likelihood sets them.
+# errors, as the likelihood sets them, from the pairs within each run of scored steps; and `m`,
+# the number of innovations.
 .error_model <- function(e, ar1) {
-  e <- e[is.finite(e)]
-  rho <- if (ar1) sum(e[-1] * e[-length(e)]) / sum(e[-length(e)]^2) else 0
-  list(rho = rho, s2 = mean((e[-1] - rho * e[-length(e)])^2))
+  p <- .ar1_pairs(e)
+  den <- sum(p$prev^2)
+  rho <- if (ar1 && den > 0) sum(p$cur * p$prev) / den else 0
+  list(rho = rho, s2 = mean((p$cur - rho * p$prev)^2), m = length(p$cur))
 }
 
 # The inverse of boxcox_flow(), floored at zero flow.

@@ -22,7 +22,9 @@ calibrate_bayes(
   start = c("flow", "soil"),
   baseflow_fraction = 0.7,
   soil_fraction = 0.5,
-  seed = 1L
+  seed = 1L,
+  mask = NULL,
+  band = NULL
 )
 }
 \arguments{
@@ -45,12 +47,21 @@ plus the initial archive of 10 x parameters.}
 \item{warmup, log_scale, start, baseflow_fraction, soil_fraction}{As in \code{\link[=calibrate_pdm]{calibrate_pdm()}}.}
 
 \item{seed}{Random seed; the caller's random state is restored.}
+
+\item{mask}{The calibration mask (\code{\link[=calibration_mask]{calibration_mask()}}), as in \code{\link[=calibrate_pdm]{calibrate_pdm()}}: masked
+flow is left out of the likelihood. The autoregression restarts after every gap, masked or
+missing, so it never links the errors either side of one.}
+
+\item{band}{Not taken: a peak band (\code{\link[=peak_band]{peak_band()}}) has no place in a likelihood, where an
+error inside it would read as zero and the posterior narrow at the peaks. Leave it \code{NULL};
+with a peak tolerance in force elsewhere, the parameter band is for the rated flow.}
 }
 \value{
 A \code{pdm_bayes} list: \code{samples} (the post-burn-in sets, with \code{log_likelihood} and
 \code{log_posterior}), \code{summary} (each parameter's mean, standard deviation, 5\%, 50\% and 95\%
 points and \code{rhat}), \code{best} (the configuration of the highest posterior), \code{error_model}
-(the best set's error autocorrelation \code{rho} and innovation variance \code{s2}), \code{acceptance},
+(the best set's error autocorrelation \code{rho}, innovation variance \code{s2} and number of
+innovations \code{m}), \code{acceptance}, \code{masked_steps} (steps after the warm-up the mask left out),
 and the settings, for \code{\link[=posterior_band]{posterior_band()}}.
 }
 \description{

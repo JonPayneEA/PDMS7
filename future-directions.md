@@ -165,6 +165,12 @@ timing errors at 3, 1.5 and 1 response times.
 - **Multi-input transfer functions.** A DBM-style transfer function with one input per gauge, to
   estimate each gauge's share of the fast and slow responses jointly (Young, 2003; to be checked
   before it is cited elsewhere). After the correlation checks, and only if they show something.
+- **The rating's band in the Bayesian likelihood.** `calibrate_bayes()` takes the mask but
+  refuses the peak tolerance (`mask-routes-design.md`): a dead band in a likelihood reads an
+  error inside it as zero, and the posterior narrows at the peaks. The right treatment carries
+  the band as observation error, each step's variance the model error plus the rating's error
+  at that flow. With the lag-1 autoregression that is no longer a simple likelihood, so it is
+  a piece of work of its own. Until then, the parameter band is for the rated flow.
 - **Calibration speed, held back by choice.** Calibrating at hourly and validating at 15 minutes,
   and forward-difference gradients, would each cut the cost substantially but change the results.
   Not without a before-and-after comparison.

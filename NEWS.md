@@ -1,3 +1,20 @@
+# pdmS7 0.65.0
+
+- **The mask in the Bayesian calibration** (`mask-routes-design.md`). `calibrate_bayes()`
+  takes `mask`: masked flow leaves the likelihood, and `masked_steps` says how many steps it
+  left out. It refuses a peak band. Inside the band the error would read as zero, the
+  likelihood as a perfect fit, and the posterior would narrow at the flows the rating knows
+  least. The parameter band is then for the rated flow. Carrying the band as observation error
+  is set out in `future-directions.md`.
+- **Fixed: the autoregression ran across gaps.** The likelihood dropped missing errors and then
+  treated the rest as one series, so it paired the last error before a gap with the first after
+  it. It now restarts after every gap, missing or masked. Each run of scored steps adds only its
+  own pairs, and the error model (`rho`, `s2`, and now `m`) is fitted the same way. A record
+  without gaps gives the same result as before. One with gaps gives a slightly different
+  posterior.
+- **In `calibrate_site.R`:** the Bayesian calibration takes the calibration's mask. With the
+  peaks tolerated, the summary says its band is for the rated flow.
+
 # pdmS7 0.64.0
 
 - **The mask and the peak tolerance in the Pareto search and the stress tests**
