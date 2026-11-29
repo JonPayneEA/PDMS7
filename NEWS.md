@@ -1,3 +1,20 @@
+# pdmS7 0.64.0
+
+- **The mask and the peak tolerance in the Pareto search and the stress tests**
+  (`mask-routes-design.md`). These routes now score what `calibrate_pdm()` scores: masked flow
+  is left out, an event whose peak is masked is dropped, and a simulated flow inside the
+  rating's band scores as a perfect fit.
+  - `calibrate_pdm_multi()` takes `mask` and `band`. `log_pareto_calibration()` and a Pareto
+    stage in `calibrate_staged()` no longer refuse them, and a project's front reads them from
+    the data card.
+  - `pareto_validate()` scores the check period as the search was scored, and with a mask or a
+    band also raw, in `raw_check_loss_*`.
+  - `split_sample_test()` and `parameter_drift()` take `mask` and `band`, pass them to every
+    calibration, and score each run twice, `masked` and `raw`, in a new `scoring` column. With
+    neither, the two rows are the same.
+- **In `calibrate_site.R`:** the stress tests take the calibration's mask and band. Until now
+  they scored every flow, though the calibration had left some out as wrong.
+
 # pdmS7 0.63.0
 
 - **The PET checked against the temperature.** The new `oudin_pet()` gives Oudin's

@@ -181,12 +181,7 @@ calibrate_pdm <- function(
   box <- .search_box(lower, upper, log_scale)
   # Rows that are scored: after the warm-up, observed, and kept by the mask. Missing flow is
   # simply left out; masked flow is left out of the scores but not of the run or the events.
-  .check(is.null(mask) || (is.logical(mask) && length(mask) == length(observed) &&
-                             !anyNA(mask)),
-         "mask must be TRUE or FALSE for each observed flow, from calibration_mask()")
-  .check(is.null(band) || (is.data.frame(band) && nrow(band) == length(observed) &&
-                             all(c("lower", "upper") %in% names(band))),
-         "band must give lower and upper for each observed flow, from peak_band()")
+  .check_mask_band(mask, band, length(observed))
   keep <- is.finite(observed) & seq_along(observed) > warmup
   if (!is.null(mask)) keep <- keep & mask
   .check(sum(keep) >= 2, "At least two observed values after warmup are required")

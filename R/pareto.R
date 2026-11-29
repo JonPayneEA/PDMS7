@@ -6,7 +6,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-18
-# Modified:     2026-11-18 - First version
+# Modified:     2026-11-29 - the calibration mask and the peak band
+#               2026-11-18 - First version
 # Tier:         1
 # Inputs:       A pdm_pareto result; forcing and observed flow for the flow plot
 # Outputs:      Chosen configurations; plots in the pdmS7 house style; log entries
@@ -366,27 +367,45 @@ autoplot.pdm_pareto <- function(object, type = .pareto_types, objectives = NULL,
 #' @param forcing,observed The whole record: forcing and observed flow, from the same first row
 #'   as the search's.
 #' @param rows The rows to score.
+#' @param mask,band The mask and the peak band for the whole record, one value or row a step.
+#'   By default the search's own, which fit when `observed` is the record it searched.
 #' @return `x`, with `validation`: one row per front set (`row`, its row in `x$pareto`) and its
-#'   losses on `rows` (`check_loss_*`); and `validation_rows`, the first and last row scored.
+#'   losses on `rows` (`check_loss_*`), scored with the mask and band, and with either, also
+#'   raw (`raw_check_loss_*`); and `validation_rows`, the first and last row scored.
 #' @examples
 #' # See calibrate_pdm_multi().
 #' @seealso [calibrate_pdm_multi()], [plot.pdm_pareto()]
 #' @export
-pareto_validate <- function(x, forcing, observed, rows) {
+pareto_validate <- function(x, forcing, observed, rows, mask = x$settings$mask,
+                            band = x$settings$band) {
   .check_validate_args(x, forcing, observed, rows)
+  .check_mask_band(mask, band, length(observed))
   obs <- rep(NA_real_, length(observed))
   obs[rows] <- observed[rows]
   s <- x$settings
   s$warmup <- 0L
   s$events <- NULL
-  metrics <- .multi_metrics(x$configs[[1L]], forcing, obs, x$objectives, s)
   simulate <- .multi_simulator(x$configs[[1L]], forcing, s)
-  values <- t(vapply(x$configs, function(cfg) metrics$score(simulate(cfg)),
-                     numeric(length(x$objectives))))
-  if (length(x$objectives) == 1L) values <- t(values)
+  sims <- lapply(x$configs, simulate)
+  losses <- function(mask, band) {
+    s$mask <- mask
+    s$band <- band
+    metrics <- .multi_metrics(x$configs[[1L]], forcing, obs, x$objectives, s)
+    values <- t(vapply(sims, metrics$score, numeric(length(x$objectives))))
+    if (length(x$objectives) == 1L) values <- t(values)
+    values
+  }
+  # Scored as the search was, with its mask and band; and, where it had either, raw as well,
+  # the score to compare with a calibration that had neither.
+  values <- losses(mask, band)
   colnames(values) <- paste0("check_loss_", x$objectives)
   x$validation <- cbind(data.table::data.table(row = seq_along(x$configs)),
                         data.table::as.data.table(values))
+  if (!is.null(mask) || !is.null(band)) {
+    raw <- losses(NULL, NULL)
+    colnames(raw) <- paste0("raw_check_loss_", x$objectives)
+    x$validation <- cbind(x$validation, data.table::as.data.table(raw))
+  }
   x$validation_rows <- range(rows)
   x
 }
@@ -544,10 +563,6 @@ log_pareto_calibration <- function(project, parent, lower, upper,
   node <- .model_node(entries, parent)
   registration <- .registration(entries)
   card <- registration$scorecard
-  .check(is.null(card$mask) && is.null(card$peak_tolerance), paste(
-    "A Pareto calibration takes no mask or peak tolerance yet, and this project's data carry",
-    "one: use the single-objective stages, or register the data without them"
-  ))
   data <- .load_registration(path, registration)
   first <- card$calibration$first_row
   last <- card$calibration$last_row
@@ -556,6 +571,8 @@ log_pareto_calibration <- function(project, parent, lower, upper,
   forcing <- as.data.frame(data$forcing)[seq_len(last), , drop = FALSE]
   # The check period: the last share of the calibration window, blanked for the search
   cut <- if (check_share > 0) last - floor(check_share * (last - first + 1L)) else last
+  # The registered mask and peak band: the front is scored as every other search in the project.
+  sc <- .card_scoring(card, data$observed, last)
   searched <- observed
   if (cut < last) searched[seq.int(cut + 1L, last)] <- NA_real_
   front <- calibrate_pdm_multi(
@@ -568,7 +585,8 @@ log_pareto_calibration <- function(project, parent, lower, upper,
     event_settings = card$events %||% list(tolerance_h = 6, gap_h = 24, min_duration_h = 0),
     log_scale = log_scale, start = card$start %||% "soil",
     baseflow_fraction = card$baseflow_fraction %||% 0.7, soil_fraction = card$soil_fraction,
-    start_flow = .first_observed(data$observed), cores = cores
+    start_flow = .first_observed(data$observed), cores = cores,
+    mask = sc$mask, band = sc$band
   )
   if (cut < last) front <- pareto_validate(front, forcing, observed, seq.int(cut + 1L, last))
   pick <- .pareto_pick(front, choose)
@@ -606,8 +624,8 @@ log_pareto_calibration <- function(project, parent, lower, upper,
   cols <- c(front$parameters, paste0("loss_", front$objectives))
   table <- front$pareto[, cols, with = FALSE]
   if (!is.null(front$validation)) {
-    table <- cbind(table, front$validation[, paste0("check_loss_", front$objectives),
-                                           with = FALSE])
+    checks <- grep("^(raw_)?check_loss_", names(front$validation), value = TRUE)
+    table <- cbind(table, front$validation[, checks, with = FALSE])
   }
   list(objectives = as.list(front$objectives), parameters = as.list(front$parameters),
        scales = as.list(front$scales),

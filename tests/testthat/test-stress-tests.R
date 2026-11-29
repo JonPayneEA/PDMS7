@@ -4,7 +4,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-18
-# Modified:     2026-11-18 - First version
+# Modified:     2026-11-29 - the scores masked and raw
+#               2026-11-18 - First version
 # Tier:         1
 # Inputs:       Synthetic records built in each test, with known parameters
 # Outputs:      testthat expectations
@@ -36,10 +37,11 @@ test_that("the differential split-sample test", {
   expect_equal(years$water_year, 2011:2014)
   dry <- sort(years$water_year[order(years$rain_mm)][1:2])
   expect_equal(sst$years$dry, dry)
-  # Starting at the truth on its own flow, both calibrations stay there: NSE 1 everywhere
-  expect_equal(sst$scores$nse, rep(1, 4), tolerance = 1e-6)
+  # Starting at the truth on its own flow, both calibrations stay there: NSE 1 everywhere,
+  # masked and raw alike (with no mask the two rows of each pair are the same)
+  expect_equal(sst$scores$nse, rep(1, 8), tolerance = 1e-6)
   expect_equal(unname(sst$parameters$fc), c(1, 1), tolerance = 1e-3)
-  expect_equal(nrow(sst$scores), 4L)
+  expect_equal(nrow(sst$scores), 8L)
   halves <- split_sample_test(d$truth, d$forcing, obs, c(fc = 0.5), c(fc = 1.5),
                               split = "halves", start = "soil", control = list(maxit = 5))
   expect_equal(halves$years, list(early = 2011:2012, late = 2013:2014))

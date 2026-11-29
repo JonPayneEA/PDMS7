@@ -5,7 +5,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       Codex (AI-generated); human maintainer attribution not supplied
 # Created:      2026-10-05
-# Modified:     2026-10-05 - CX: Add bounded multi-objective calibration
+# Modified:     2026-11-29 - the calibration mask and the peak band
+#               2026-10-05 - CX: Add bounded multi-objective calibration
 #               2026-11-18 - Event and threshold losses, DDS, the pdm_pareto class
 # Tier:         1
 # Inputs:       PDM or coupled configuration, forcing and observed flow
@@ -85,6 +86,10 @@
 #'   fraction (`"soil"`).
 #' @param flow The flow column scored, as in [calibrate_pdm()].
 #' @param cores Cores for the chains or refinements.
+#' @param mask,band The calibration mask ([calibration_mask()]) and the peak band
+#'   ([peak_band()]), as in [calibrate_pdm()]: masked flow is left out of every loss, an event
+#'   whose peak is masked is dropped, and a simulated flow inside the band scores as a perfect
+#'   fit. Both are kept in `settings`, so [pareto_validate()] scores the front the same way.
 #' @param events,event_share,event_screen How the events of the event objectives are chosen,
 #'   as in [calibrate_pdm()].
 #' @param thresholds,threshold_score,event_settings For `threshold_loss`: flows in m3/s, the
@@ -131,11 +136,13 @@ calibrate_pdm_multi <- function(config, forcing, observed, lower, upper,
                                 log_scale = character(0), start = c("flow", "soil"),
                                 baseflow_fraction = 0.7, soil_fraction = 0.5,
                                 start_flow = NULL, flow = c("q_m3s", "q_end_m3s"),
-                                cores = getOption("pdmS7.cores", 1L)) {
+                                cores = getOption("pdmS7.cores", 1L), mask = NULL,
+                                band = NULL) {
   method <- match.arg(method)
   start <- match.arg(start)
   flow <- match.arg(flow)
   .multi_check_inputs(forcing, observed, lower, upper, n_samples, starts, seed)
+  .check_mask_band(mask, band, length(observed))
   .multi_check_objectives(objectives, method, thresholds)
   .check(.whole(cores, 1, Inf), "cores must be a whole number of at least 1")
   settings <- list(
@@ -143,7 +150,7 @@ calibrate_pdm_multi <- function(config, forcing, observed, lower, upper,
     event_screen = event_screen, thresholds = thresholds, threshold_score = threshold_score,
     event_settings = event_settings, start = start, baseflow_fraction = baseflow_fraction,
     soil_fraction = soil_fraction, flow = flow,
-    start_flow = start_flow %||% observed[is.finite(observed)][1L]
+    start_flow = start_flow %||% observed[is.finite(observed)][1L], mask = mask, band = band
   )
   metrics <- .multi_metrics(config, forcing, observed, objectives, settings)
   scales <- .multi_scales(scales, objectives)
@@ -239,29 +246,36 @@ calibrate_pdm_multi <- function(config, forcing, observed, lower, upper,
   thresholds <- settings$thresholds
   threshold_score <- settings$threshold_score
   event_settings <- settings$event_settings
+  mask <- settings$mask
+  band <- settings$band
+  # As in calibrate_pdm(): masked flow is scored as missing, the events are found on the whole
+  # record and lose a masked peak, and a simulated flow inside the band scores as a perfect fit.
+  scored_obs <- observed
+  if (!is.null(mask)) scored_obs[!mask] <- NA
   whole <- intersect(objectives, .multi_whole)
-  if (length(whole)) pdm_objectives(observed, observed, whole, warmup, log_offset)
+  if (length(whole)) pdm_objectives(scored_obs, scored_obs, whole, warmup, log_offset)
   pdm_cfg <- if (is.list(config) && "pdm" %in% names(config)) config$pdm else config
   model <- pdm_from_config(pdm_cfg)
   terms <- if (any(objectives %in% names(.multi_event))) {
     .event_terms(settings$events, forcing$rain, observed, warmup, model@dt,
                  settings$event_share, settings$event_screen, model@area_km2,
-                 if ("time" %in% names(forcing)) forcing$time)
+                 if ("time" %in% names(forcing)) forcing$time, mask)
   }
   scored <- seq_along(observed) > warmup
   if ("threshold_loss" %in% objectives) {
-    .multi_check_thresholds(thresholds, threshold_score, observed[scored])
+    .multi_check_thresholds(thresholds, threshold_score, scored_obs[scored])
   }
   score <- function(sim) {
+    if (!is.null(band)) sim <- tolerate(sim, observed, band)
     out <- stats::setNames(numeric(length(objectives)), objectives)
-    if (length(whole)) out[whole] <- pdm_objectives(sim, observed, whole, warmup, log_offset)
+    if (length(whole)) out[whole] <- pdm_objectives(sim, scored_obs, whole, warmup, log_offset)
     if (!is.null(terms)) {
       t <- terms$terms(sim)
       if (is.null(t)) return(rep(NA_real_, length(objectives)))
       for (o in intersect(objectives, names(.multi_event))) out[[o]] <- t[[.multi_event[[o]]]]
     }
     if ("threshold_loss" %in% objectives) {
-      out[["threshold_loss"]] <- .threshold_loss(sim[scored], observed[scored], thresholds,
+      out[["threshold_loss"]] <- .threshold_loss(sim[scored], scored_obs[scored], thresholds,
                                                  threshold_score, event_settings, model@dt)
     }
     out

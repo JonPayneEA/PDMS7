@@ -32,7 +32,9 @@ calibrate_pdm_multi(
   soil_fraction = 0.5,
   start_flow = NULL,
   flow = c("q_m3s", "q_end_m3s"),
-  cores = getOption("pdmS7.cores", 1L)
+  cores = getOption("pdmS7.cores", 1L),
+  mask = NULL,
+  band = NULL
 )
 }
 \arguments{
@@ -85,6 +87,11 @@ fraction (\code{"soil"}).}
 \item{flow}{The flow column scored, as in \code{\link[=calibrate_pdm]{calibrate_pdm()}}.}
 
 \item{cores}{Cores for the chains or refinements.}
+
+\item{mask, band}{The calibration mask (\code{\link[=calibration_mask]{calibration_mask()}}) and the peak band
+(\code{\link[=peak_band]{peak_band()}}), as in \code{\link[=calibrate_pdm]{calibrate_pdm()}}: masked flow is left out of every loss, an event
+whose peak is masked is dropped, and a simulated flow inside the band scores as a perfect
+fit. Both are kept in \code{settings}, so \code{\link[=pareto_validate]{pareto_validate()}} scores the front the same way.}
 }
 \value{
 A \code{pdm_pareto} list: \code{archive} (every evaluation, its raw and scaled losses and a
