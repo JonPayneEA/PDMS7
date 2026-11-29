@@ -21,6 +21,10 @@
   does the same for every site of a batch, in one table. `calibrate_site.R` writes the list to
   `review.csv` and puts the reviews at the head of its summary. A reviewer changes the setting
   and runs again, with `previous_project` set to compare.
+- **Fix in the new settings: a factor resolved from `auto` lost its reason when the settings
+  were read again** (as `calibrate_site.R` does). It came back as "a range given in the
+  settings", unmarked for review. It now stays auto unless changed in R. The rainfall factor is
+  also read by exact name, so `$` cannot partial-match it to its reason.
 
 # pdmS7 0.58.0
 

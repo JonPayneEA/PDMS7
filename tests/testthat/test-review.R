@@ -66,6 +66,14 @@ test_that("site settings: choices auto takes the comparison's factor, a setting 
   # rainfall_factor: auto under manual choices takes it too.
   expect_identical(site("rainfall_factor: auto")$rainfall_factor, c(0.85, 1))
   expect_error(site("choices: sometimes"), "choices must be auto or manual")
+  # Regression: read again in R, as calibrate_site.R does, an auto factor stays auto, with its
+  # reason and its review; it used to come back as a range given in the settings.
+  again <- read_site_settings(a)
+  expect_identical(again$rainfall_factor, c(0.85, 1))
+  expect_identical(again$rainfall_factor_reason, a$rainfall_factor_reason)
+  # Changed in R, it counts as given.
+  a$rainfall_factor <- c(0.9, 1.2)
+  expect_identical(read_site_settings(a)$rainfall_factor_reason, "a range given in the settings")
 })
 
 test_that("review_batch stacks every site's review, reviews first, then by basin", {

@@ -316,9 +316,17 @@ read_site_settings <- function(x) {
     fail("choices must be auto or manual.")
     s$choices <- "manual"
   }
-  fc <- s$rainfall_factor
+  # Read by exact name throughout: `$` would partial-match rainfall_factor to its _reason.
+  fc <- s[["rainfall_factor", exact = TRUE]]
+  # Settings read again in R: a factor this check resolved from auto, unchanged since, is still
+  # auto, so it keeps its reason and its review; one changed in R counts as given.
+  if (isTRUE(s[["rainfall_factor_from_auto", exact = TRUE]]) &&
+      identical(fc, s[["rainfall_factor_auto_value", exact = TRUE]])) {
+    fc <- "auto"
+  }
   if (is.null(fc)) fc <- if (identical(s$choices, "auto")) "auto" else "fixed"
   s$rainfall_factor_review <- FALSE
+  s$rainfall_factor_from_auto <- identical(fc, "auto")
   if (identical(fc, "auto")) {
     decided <- s$calibration_inputs$rainfall_factor
     if (is.null(decided)) {
@@ -335,8 +343,9 @@ read_site_settings <- function(x) {
   } else {
     s$rainfall_factor_reason <- "a range given in the settings"
   }
-  s$rainfall_factor <- if (is.null(fc) || identical(fc, "fixed") || identical(fc, 1) ||
-                           identical(fc, 1L)) {
+  # Kept as an element even when NULL, so it never vanishes from the list.
+  s["rainfall_factor"] <- list(if (is.null(fc) || identical(fc, "fixed") || identical(fc, 1) ||
+                                   identical(fc, 1L)) {
     NULL
   } else if (is.numeric(fc) && length(fc) == 2 && all(is.finite(fc)) && fc[1] > 0 &&
              fc[1] < fc[2]) {
@@ -344,7 +353,10 @@ read_site_settings <- function(x) {
   } else {
     fail("rainfall_factor must be fixed, auto, or a range such as [0.9, 1.3].")
     NULL
-  }
+  })
+  s["rainfall_factor_auto_value"] <- list(if (s$rainfall_factor_from_auto) {
+    s[["rainfall_factor", exact = TRUE]]
+  })
   th <- s$thresholds
   if (is.list(th) && length(th) && !is.data.frame(th)) {
     ok <- vapply(th, function(t) !is.null(t$name) && is.numeric(t$value), logical(1))
