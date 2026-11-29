@@ -238,3 +238,12 @@ tolerate <- function(sim, observed, band) {
   }
   list(mask = mask, band = band)
 }
+
+# The checks every route makes of a mask and a peak band, one value or row a step.
+.check_mask_band <- function(mask, band, n) {
+  .check(is.null(mask) || (is.logical(mask) && length(mask) == n && !anyNA(mask)),
+         "mask must be TRUE or FALSE for each observed flow, from calibration_mask()")
+  .check(is.null(band) || (is.data.frame(band) && nrow(band) == n &&
+                             all(c("lower", "upper") %in% names(band))),
+         "band must give lower and upper for each observed flow, from peak_band()")
+}

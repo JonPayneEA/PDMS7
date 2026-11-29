@@ -19,6 +19,8 @@ split_sample_test(
   start = c("flow", "soil"),
   baseflow_fraction = 0.7,
   soil_fraction = 0.5,
+  mask = NULL,
+  band = NULL,
   ...
 )
 
@@ -34,6 +36,8 @@ parameter_drift(
   start = c("flow", "soil"),
   baseflow_fraction = 0.7,
   soil_fraction = 0.5,
+  mask = NULL,
+  band = NULL,
   ...
 )
 
@@ -53,6 +57,9 @@ parameter_drift(
 \item{start, baseflow_fraction, soil_fraction}{How every run starts, as in \code{\link[=calibrate_pdm]{calibrate_pdm()}};
 the scoring runs start the same way.}
 
+\item{mask, band}{The calibration mask (\code{\link[=calibration_mask]{calibration_mask()}}) and the peak band
+(\code{\link[=peak_band]{peak_band()}}) for the whole record, as in \code{\link[=calibrate_pdm]{calibrate_pdm()}}.}
+
 \item{...}{Passed to \code{\link[=calibrate_pdm]{calibrate_pdm()}}.}
 
 \item{periods}{Number of periods for \code{parameter_drift()}.}
@@ -63,8 +70,9 @@ the scoring runs start the same way.}
 }
 \value{
 \code{split_sample_test()}: a \code{pdm_split_sample} list with \code{scores} (each calibration,
-on its own years and on the other years), \code{parameters} and \code{years}. \code{parameter_drift()}: a
-\code{pdm_parameter_drift} list with \code{parameters} (one row per period) and \code{scores}.
+on its own years and on the other years, \code{masked} and \code{raw} in \code{scoring}), \code{parameters}
+and \code{years}. \code{parameter_drift()}: a \code{pdm_parameter_drift} list with \code{parameters} (one row
+per period) and \code{scores}, \code{masked} and \code{raw} in \code{scoring}.
 }
 \description{
 A calibration fitted to one climate can fail in another. These calibrate the same model on
@@ -86,6 +94,11 @@ rating change, land use, abstraction) that one long calibration would average aw
 Every calibration simulates the whole record and scores only its own years, so each starts
 with the stores as they stand. Arguments in \code{...} go to \code{\link[=calibrate_pdm]{calibrate_pdm()}} (\code{objective},
 \code{method}, \code{control}, \code{start} and so on).
+
+With a \code{mask} or a \code{band}, every calibration takes them, as \code{\link[=calibrate_pdm]{calibrate_pdm()}} does, and the
+scores are worked out twice: \code{masked}, as the calibrations were scored, which answers the
+test's question; and \code{raw}, every flow at face value, to compare with a test run without
+them.
 }
 \examples{
 rain <- synthetic_rain("2010-10-01", years = 4, dt = 1, seed = 2)

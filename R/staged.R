@@ -5,7 +5,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-01
-# Modified:     2026-11-05 - The polish searches the full bounds by default
+# Modified:     2026-11-29 - the calibration mask and the peak band
+#               2026-11-05 - The polish searches the full bounds by default
 #               2026-11-10 - Progress: each logged stage says when it begins
 # Tier:         1
 # Inputs:       A configuration; forcing (mm per step); observed flow (m3/s)
@@ -288,7 +289,7 @@ pdm_stages <- function(config, overrides = NULL, exclude = NULL, polish = TRUE,
 #' @param starts,seed,control,method,cores Passed to [calibrate_pdm()] for every stage.
 #' @param mask,band The calibration mask ([calibration_mask()]) and the peak band
 #'   ([peak_band()]), passed to [calibrate_pdm()] for every stage, put on the coarse step for a
-#'   coarse stage. A Pareto stage takes neither yet.
+#'   coarse stage, and to a Pareto stage's [calibrate_pdm_multi()].
 #'
 #' @return `calibrate_staged()`: a list with `config`, `model`, `parameters` (every calibrated
 #'   value), and `stages`, one [calibrate_pdm()] result per stage with its `label`.
@@ -329,11 +330,9 @@ calibrate_staged <- function(config, forcing, observed, stages = pdm_stages(conf
       "named flows"
     ))
     if (identical(stage$objective, "pareto")) {
-      .check(is.null(mask) && is.null(band), paste(
-        "A Pareto stage takes no mask or peak band yet: leave them out, or drop the Pareto stage"
-      ))
       fit <- .staged_pareto(stage, current, forcing, observed, b, warmup, starts, seed, control,
-                            soil_fraction, log_offset, start, baseflow_fraction, cores)
+                            soil_fraction, log_offset, start, baseflow_fraction, cores, mask,
+                            band)
       fit$label <- .stage_label(i, stages)
       results[[i]] <- fit
       current <- fit$config
@@ -399,7 +398,8 @@ calibrate_staged <- function(config, forcing, observed, stages = pdm_stages(conf
 
 # A trade-off stage in memory: the front, and the set its rule chooses, shaped as a stage result.
 .staged_pareto <- function(stage, config, forcing, observed, b, warmup, starts, seed, control,
-                           soil_fraction, log_offset, start, baseflow_fraction, cores) {
+                           soil_fraction, log_offset, start, baseflow_fraction, cores,
+                           mask = NULL, band = NULL) {
   front <- calibrate_pdm_multi(
     config, forcing, observed, b$lower, b$upper, objectives = stage$pareto$objectives,
     n_samples = stage$pareto$n_samples %||% 32L, starts = starts, seed = seed %||% 1L,
@@ -408,7 +408,7 @@ calibrate_staged <- function(config, forcing, observed, stages = pdm_stages(conf
     event_screen = if ("event_screen" %in% names(stage)) stage$event_screen else list(),
     thresholds = stage$thresholds, threshold_score = stage$threshold_score %||% "csi",
     log_scale = b$log_scale, start = start, baseflow_fraction = baseflow_fraction,
-    soil_fraction = soil_fraction, cores = cores
+    soil_fraction = soil_fraction, cores = cores, mask = mask, band = band
   )
   pick <- .pareto_pick(front, stage$pareto$choose)
   list(config = pick$config, model = pdm_from_config(pick$config),

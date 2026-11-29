@@ -4,7 +4,14 @@
 \alias{pareto_validate}
 \title{Score a Pareto front on another period}
 \usage{
-pareto_validate(x, forcing, observed, rows)
+pareto_validate(
+  x,
+  forcing,
+  observed,
+  rows,
+  mask = x$settings$mask,
+  band = x$settings$band
+)
 }
 \arguments{
 \item{x}{A \code{pdm_pareto} result.}
@@ -13,10 +20,14 @@ pareto_validate(x, forcing, observed, rows)
 as the search's.}
 
 \item{rows}{The rows to score.}
+
+\item{mask, band}{The mask and the peak band for the whole record, one value or row a step.
+By default the search's own, which fit when \code{observed} is the record it searched.}
 }
 \value{
 \code{x}, with \code{validation}: one row per front set (\code{row}, its row in \code{x$pareto}) and its
-losses on \code{rows} (\verb{check_loss_*}); and \code{validation_rows}, the first and last row scored.
+losses on \code{rows} (\verb{check_loss_*}), scored with the mask and band, and with either, also
+raw (\verb{raw_check_loss_*}); and \code{validation_rows}, the first and last row scored.
 }
 \description{
 Scores every set on the front of \code{\link[=calibrate_pdm_multi]{calibrate_pdm_multi()}} on rows the search never saw, by

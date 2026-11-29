@@ -51,7 +51,7 @@ log_staged_calibration(
 
 \item{mask, band}{The calibration mask (\code{\link[=calibration_mask]{calibration_mask()}}) and the peak band
 (\code{\link[=peak_band]{peak_band()}}), passed to \code{\link[=calibrate_pdm]{calibrate_pdm()}} for every stage, put on the coarse step for a
-coarse stage. A Pareto stage takes neither yet.}
+coarse stage, and to a Pareto stage's \code{\link[=calibrate_pdm_multi]{calibrate_pdm_multi()}}.}
 
 \item{project}{A calibration project folder.}
 

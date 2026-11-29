@@ -1,6 +1,6 @@
 # The mask and the peak tolerance in every route: design
 
-Status: proposed 2026-11-29, for approval before code. It extends
+Status: agreed 2026-11-29, with the three recommendations taken. It extends
 `calibration-mask-design.md` (agreed 2026-11-28, built in 0.58.0) to the routes that design
 named but did not reach.
 
@@ -51,9 +51,9 @@ The objectives are those of `calibrate_pdm()`, so the rule applies unchanged:
 `calibrate_staged()` drops its refusal too, and takes the coarse mask and band through
 `.coarse_mask()` and `.coarse_band()` as the other stages do.
 
-`pareto_validate()` and `pareto_band()` score the front on the validation window twice, raw
-and masked, as the first design asks of the validation score. The front is chosen on the
-masked score; the raw one is shown beside it.
+`pareto_validate()` scores the front on its check period twice, masked and raw, as the first
+design asks of the validation score. The front is read on the masked score; the raw one is kept
+beside it. `pareto_band()` only runs the front, so it is unchanged.
 
 ## 2. Bayesian: `calibrate_bayes()`
 
@@ -88,7 +88,7 @@ the mask needs no cutting.
 Their scores (NSE, Box-Cox NSE, volume error) are worked out twice, masked (with the band) and
 raw, in a new column `scoring`. The masked rows answer the test's own question, whether the
 calibration holds from dry years to wet. The raw rows let a run be compared with one made
-before 0.64.0. The verdicts and the plot read the masked rows.
+before 0.64.0. The parameters, and so the drift plot, do not change with the scoring.
 
 ## 4. Batch: `calibrate_batch()`
 

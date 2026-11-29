@@ -6,7 +6,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-18
-# Modified:     2026-11-18 - First version
+# Modified:     2026-11-29 - the calibration mask and the peak band
+#               2026-11-18 - First version
 # Tier:         1
 # Inputs:       A configuration, forcing with times, observed flow and parameter bounds
 # Outputs:      Tables of scores and parameters, with plot methods
@@ -48,6 +49,18 @@
     volume_error = s[["abs_bias"]])
 }
 
+# The scores twice, one row each: `masked`, as the calibrations were scored (masked flow left
+# out, a simulated flow inside the band a perfect fit), and `raw`, every flow at face value, to
+# compare with a test run without a mask. With neither, the two rows are the same.
+.stress_rows <- function(sim, obs, log_offset, mask, band) {
+  kept <- obs
+  if (!is.null(mask)) kept[!mask] <- NA
+  tolerated <- if (!is.null(band)) tolerate(sim, obs, band) else sim
+  data.frame(scoring = c("masked", "raw"),
+             rbind(.stress_scores(tolerated, kept, log_offset),
+                   .stress_scores(sim, obs, log_offset)))
+}
+
 #' Stress tests of a calibration
 #'
 #' A calibration fitted to one climate can fail in another. These calibrate the same model on
@@ -69,6 +82,11 @@
 #' with the stores as they stand. Arguments in `...` go to [calibrate_pdm()] (`objective`,
 #' `method`, `control`, `start` and so on).
 #'
+#' With a `mask` or a `band`, every calibration takes them, as [calibrate_pdm()] does, and the
+#' scores are worked out twice: `masked`, as the calibrations were scored, which answers the
+#' test's question; and `raw`, every flow at face value, to compare with a test run without
+#' them.
+#'
 #' @param config,forcing,observed,lower,upper As in [calibrate_pdm()]; `forcing` needs `time`.
 #' @param split `"climate"` (dry against wet years) or `"halves"` (early against late).
 #' @param periods Number of periods for `parameter_drift()`.
@@ -76,10 +94,13 @@
 #' @param log_offset Offset for the logs and the Box-Cox scores, m3/s.
 #' @param start,baseflow_fraction,soil_fraction How every run starts, as in [calibrate_pdm()];
 #'   the scoring runs start the same way.
+#' @param mask,band The calibration mask ([calibration_mask()]) and the peak band
+#'   ([peak_band()]) for the whole record, as in [calibrate_pdm()].
 #' @param ... Passed to [calibrate_pdm()].
 #' @return `split_sample_test()`: a `pdm_split_sample` list with `scores` (each calibration,
-#'   on its own years and on the other years), `parameters` and `years`. `parameter_drift()`: a
-#'   `pdm_parameter_drift` list with `parameters` (one row per period) and `scores`.
+#'   on its own years and on the other years, `masked` and `raw` in `scoring`), `parameters`
+#'   and `years`. `parameter_drift()`: a `pdm_parameter_drift` list with `parameters` (one row
+#'   per period) and `scores`, `masked` and `raw` in `scoring`.
 #' @examples
 #' rain <- synthetic_rain("2010-10-01", years = 4, dt = 1, seed = 2)
 #' cfg <- modifyList(pdm_presets("standard"), list(area_km2 = 20))
@@ -93,9 +114,11 @@
 split_sample_test <- function(config, forcing, observed, lower, upper,
                               split = c("climate", "halves"), min_share = 0.9,
                               log_offset = 0.01, start = c("flow", "soil"),
-                              baseflow_fraction = 0.7, soil_fraction = 0.5, ...) {
+                              baseflow_fraction = 0.7, soil_fraction = 0.5, mask = NULL,
+                              band = NULL, ...) {
   split <- match.arg(split)
   start <- match.arg(start)
+  .check_mask_band(mask, band, length(observed))
   begin <- function(model) {
     suppressWarnings(.start_state(model, start, observed[is.finite(observed)][1L],
                                   baseflow_fraction, soil_fraction))
@@ -115,16 +138,17 @@ split_sample_test <- function(config, forcing, observed, lower, upper,
   fits <- lapply(names(groups), function(g) {
     calibrate_pdm(config, forcing, .only_years(observed, wy, groups[[g]]), lower, upper,
                   log_offset = log_offset, start = start, start_flow = .first_flow_of(observed),
-                  baseflow_fraction = baseflow_fraction, soil_fraction = soil_fraction, ...)
+                  baseflow_fraction = baseflow_fraction, soil_fraction = soil_fraction,
+                  mask = mask, band = band, ...)
   })
   names(fits) <- names(groups)
   rows <- list()
   for (g in names(groups)) {
     sim <- .run_flow(fits[[g]]$model, forcing, begin(fits[[g]]$model), "q_m3s")
     for (h in names(groups)) {
-      sc <- .stress_scores(sim, .only_years(observed, wy, groups[[h]]), log_offset)
+      sc <- .stress_rows(sim, .only_years(observed, wy, groups[[h]]), log_offset, mask, band)
       rows[[length(rows) + 1L]] <- data.frame(calibrated_on = g, scored_on = h,
-                                              own = g == h, t(sc))
+                                              own = g == h, sc)
     }
   }
   scores <- do.call(rbind, rows)
@@ -144,9 +168,11 @@ split_sample_test <- function(config, forcing, observed, lower, upper,
 #' @export
 parameter_drift <- function(config, forcing, observed, lower, upper, periods = 3L,
                             min_share = 0.9, log_offset = 0.01, start = c("flow", "soil"),
-                            baseflow_fraction = 0.7, soil_fraction = 0.5, ...) {
+                            baseflow_fraction = 0.7, soil_fraction = 0.5, mask = NULL,
+                            band = NULL, ...) {
   .check(.whole(periods, 2, 50), "periods must be a whole number of at least 2")
   start <- match.arg(start)
+  .check_mask_band(mask, band, length(observed))
   begin <- function(model) {
     suppressWarnings(.start_state(model, start, .first_flow_of(observed), baseflow_fraction,
                                   soil_fraction))
@@ -161,12 +187,12 @@ parameter_drift <- function(config, forcing, observed, lower, upper, periods = 3
     fit <- calibrate_pdm(config, forcing, obs, lower, upper, log_offset = log_offset,
                          start = start, start_flow = .first_flow_of(observed),
                          baseflow_fraction = baseflow_fraction, soil_fraction = soil_fraction,
-                         ...)
+                         mask = mask, band = band, ...)
     sim <- .run_flow(fit$model, forcing, begin(fit$model), "q_m3s")
     list(parameters = data.frame(period = p, from = min(yrs), to = max(yrs),
                                  t(fit$parameters)),
          scores = data.frame(period = p, from = min(yrs), to = max(yrs),
-                             t(.stress_scores(sim, obs, log_offset))))
+                             .stress_rows(sim, obs, log_offset, mask, band)))
   })
   params <- do.call(rbind, lapply(rows, `[[`, "parameters"))
   # Each parameter's change from the first period, as a share of its search range
