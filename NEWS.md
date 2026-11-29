@@ -1,3 +1,15 @@
+# pdmS7 0.62.0
+
+- **Where the flow's quality codes fall.** The new `flow_quality()` counts a flow record's
+  quality codes by flow band (low, medium, high and the peaks, the highest 1%) and by water
+  year. It reads the codes and never sets them: quality control belongs to reach.validate. Its
+  verdict says whether the flags gather at the peaks, which a flood model is fitted to, or in
+  some years, which points to a gauge fault or a rating then.
+- **In `compare_rain.R`:** the flow file's codes are counted, written to
+  `flow_quality_by_band.csv` and `flow_quality_by_year.csv`, and shown under "The data". Flags
+  gathered at the peaks or in some years go to `calibration_inputs.yml` as a warning, pointing
+  to `mask_quality` for flow that is wrong rather than merely doubted.
+
 # pdmS7 0.61.0
 
 - **The area that would close the gap.** `balance_diagnosis()` now gives the catchment area on
