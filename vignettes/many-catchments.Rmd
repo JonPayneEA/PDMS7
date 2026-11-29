@@ -104,6 +104,32 @@ cat(readLines(file.path(basins, "B01", "basin.yml")), sep = "\n")
 | `thresholds`, `rating` (optional) | Warning thresholds to score; see [Scoring a simulation](scoring.html) |
 | `snow` (optional) | `true` for a catchment with snow; see below |
 
+## How each catchment is scored
+
+`basin.yml` also takes the keys a single site's `site.yml` takes for how a calibration is
+scored, read by the same code, so a catchment calibrated in a batch is scored as it would be on
+its own. Leave them all out and every flow is scored at face value, as before. A full example,
+with every key explained, comes with the package:
+
+```r
+file.copy(system.file("examples", "basin.yml", package = "pdmS7"), "B01/basin.yml")
+```
+
+| Key | Meaning |
+|---|---|
+| `mask_periods`, `mask_quality` | Flow known to be wrong, left out of the scores: periods given by hand, and quality codes in a `quality` column of `flow.csv`. Never a flow for being high |
+| `forecast_use`, `peak_tolerance`, `peak_tolerance_cap` | Whether errors inside the rating's band count at the peaks; only where the forecasts feed a model with its own hydraulics, by default |
+| `rating_band` | The rating's band, a CSV of `q`, `lower` and `upper`, when no rain comparison gives one |
+| `rain_comparison` | The output folder of `compare_rain.R` for this catchment: its mask, rating band and rainfall factor are used, and its warnings go to the review |
+| `rainfall_factor`, `choices` | The rainfall factor fixed, searched over a range, or taken from the comparison (`auto`); `choices: auto` takes every automatic choice a key leaves unset |
+
+A rain comparison judges one series: the one it recommends first. A batch takes its rain from
+`forcing.csv`, so put that series there, at the comparison's time step. The batch checks. A
+different time step fails the catchment. Rain that totals more than 1% away from the
+comparison's series, or a calibration outside the period the comparison judged, goes to the
+review, since the mask and the rainfall factor were worked out for that series and period.
+`review_batch(results)` lists every catchment's choices and warnings in one table.
+
 ## Catchments with snow
 
 For a catchment with snow, add `snow: true` to its `basin.yml` and a `temperature` column, in

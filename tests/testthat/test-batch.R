@@ -205,21 +205,39 @@ test_that("a basin without the scoring keys runs as before them", {
   expect_equal(fit(neutral), fit(plain))
 })
 
-# Guards: choices: auto takes the rain comparison's rainfall factor and records the decision
-test_that("a basin with choices: auto searches the rain comparison's rainfall factor", {
-  b <- make_basins(1)
-  as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
-  folder <- file.path(b$root, "B01")
+# A rain comparison's output folder for basin B01, written as compare_rain.R writes it: its
+# first series is the basin's own rain times `scale`, at `step_hours`, judged over `period`.
+basin_comparison <- function(root, scale = 1, step_hours = 1,
+                             period = c("2023-10-01", "2023-11-10")) {
+  folder <- file.path(root, "B01")
   rc <- file.path(folder, "rain_comparison")
-  dir.create(rc)
-  # The comparison's reader checks its series are there; the batch takes only its factor.
-  writeLines("time,rain", file.path(rc, "rain.csv"))
-  write_calibration_inputs(file.path(rc, "calibration_inputs.yml"), c(thiessen = "rain.csv"),
-                           period = c("2023-10-01", "2023-11-10"), step_hours = 1,
+  dir.create(file.path(rc, "catchment_rain"), recursive = TRUE)
+  forcing <- data.table::fread(file.path(folder, "forcing.csv"),
+                              colClasses = list(character = "time"))
+  time <- as.POSIXct(forcing$time, format = "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  data.table::fwrite(data.frame(time = format(time, "%Y-%m-%d %H:%M"),
+                                value = scale * forcing$rain),
+                     file.path(rc, "catchment_rain", "thiessen.csv"))
+  write_calibration_inputs(file.path(rc, "calibration_inputs.yml"),
+                           c(thiessen = "catchment_rain/thiessen.csv"),
+                           period = period, step_hours = step_hours,
+                           warnings = "Gauge A's clock: logged in local time.",
                            rainfall_factor = list(decision = "searched", range = c(0.9, 1.2),
                                                   reason = "a deficit", review = TRUE))
   writeLines(c(basin_lines(folder), "choices: auto", "rain_comparison: rain_comparison"),
              file.path(folder, "basin.yml"))
+}
+
+comparison_rows <- function(output) {
+  review <- review_calibration(file.path(output, "B01"))
+  review[review$item == "the rain comparison", ]
+}
+
+# Guards: choices: auto takes the rain comparison's rainfall factor and records the decision
+test_that("a basin with choices: auto searches the rain comparison's rainfall factor", {
+  b <- make_basins(1)
+  as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
+  basin_comparison(b$root)
   status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
   expect_equal(status$state, "done")
   entries <- pdmS7:::.read_entries(pdmS7:::.project_path(file.path(b$output, "B01")))
@@ -230,6 +248,36 @@ test_that("a basin with choices: auto searches the rain comparison's rainfall fa
   row <- review[review$item == "rainfall factor", ]
   expect_match(row$finding, "0.900 to 1.200")
   expect_identical(row$level, "review")
+  # The basin's rain is the comparison's series, inside its period: the one warning listed is
+  # the comparison's own, for review.
+  rows <- comparison_rows(b$output)
+  expect_identical(nrow(rows), 1L)
+  expect_match(rows$finding, "Gauge A's clock")
+  expect_identical(rows$level, "review")
+})
+
+# Guards: rain that is not the comparison's series, or a window it did not judge, is flagged
+test_that("a basin's rain and window are checked against the comparison", {
+  b <- make_basins(1)
+  as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
+  # The comparison's series is the basin's rain times 1.25, so the basin's rain totals 1 / 1.25
+  # = 0.800 times it. It judged from 2023-10-15, after calibration starts on 2023-10-08.
+  basin_comparison(b$root, scale = 1.25, period = c("2023-10-15", "2023-11-10"))
+  status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
+  expect_equal(status$state, "done")
+  findings <- comparison_rows(b$output)$finding
+  expect_true(any(grepl("totals 0.800 times the comparison's thiessen", findings)))
+  expect_true(any(grepl("judged 2023-10-15 to 2023-11-10", findings)))
+})
+
+# Guards: a comparison at another time step stops the basin, as it stops a site
+test_that("a comparison at another step fails the basin", {
+  b <- make_basins(1)
+  as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
+  basin_comparison(b$root, step_hours = 0.25)
+  status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
+  expect_equal(status$state, "failed")
+  expect_match(status$message, "0.25-hour steps, the basin's forcing at 1")
 })
 
 # Guards: a bad scoring key fails the basin with the reason, as a site's settings do
@@ -241,4 +289,16 @@ test_that("a basin.yml with a bad scoring key fails with its reason", {
   status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
   expect_equal(status$state, "failed")
   expect_match(status$message, "forecast_use must be")
+})
+
+# Guards: the example basin.yml in the package reads, and scores every flow at face value
+test_that("the example basin.yml reads", {
+  meta <- yaml::read_yaml(system.file("examples", "basin.yml", package = "pdmS7"))
+  meta$folder <- tempdir()
+  s <- pdmS7:::.basin_scoring(meta, "example")
+  # forecast_use stage and peak_tolerance auto: no tolerance; no mask; choices manual.
+  expect_identical(s$peak_tolerance_factor, 0)
+  expect_null(s$mask_periods)
+  expect_identical(s$choices, "manual")
+  expect_null(s[["rainfall_factor", exact = TRUE]])
 })

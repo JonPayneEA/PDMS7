@@ -225,6 +225,55 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
   s
 }
 
+# A basin's record against the rain comparison it names, as a site's is: a different time step
+# stops the basin; calibration outside the period the comparison judged, or rain that is not the
+# series it recommended first, is added to its warnings, which the review lists. A site takes
+# its rain from the comparison; a basin brings its own in forcing.csv, so the mask and the
+# rainfall factor, judged on the comparison's series, only fit if the two agree. The raw
+# forcing is compared, before any snow model, as the comparison judged precipitation.
+.basin_against_comparison <- function(s, raw, meta) {
+  inputs <- s$calibration_inputs
+  if (is.null(inputs)) return(s)
+  .check("time" %in% names(raw), "A basin with a rain_comparison needs time in forcing.csv")
+  time <- raw$time
+  step <- stats::median(as.numeric(diff(time), units = "hours"))
+  .check(abs(step - inputs$step_hours) < 1e-9, sprintf(paste(
+    "rain_comparison: its rain is at %g-hour steps, the basin's forcing at %g: run the",
+    "comparison at the basin's step"), inputs$step_hours, step))
+  warn <- function(...) inputs$warnings <<- c(inputs$warnings, sprintf(...))
+  at <- function(w) {
+    if (is.numeric(w)) time[min(max(1L, as.integer(w)), length(time))] else
+      as.POSIXct(as.character(w), tz = "UTC")
+  }
+  window <- unlist(meta$calibration)
+  last <- if (!is.null(meta$validation)) unlist(meta$validation)[2] else window[2]
+  used <- c(at(window[1]), at(last))
+  judged <- as.POSIXct(inputs$period, tz = "UTC")
+  if (length(judged) == 2 && (used[1] < judged[1] || used[2] >= judged[2])) {
+    warn(paste("The rain comparison judged %s to %s; calibration and validation run %s to %s,",
+               "so part of them uses rain it did not judge."), inputs$period[1],
+         inputs$period[2], format(used[1], "%Y-%m-%d"), format(used[2], "%Y-%m-%d"))
+  }
+  name <- names(inputs$rain)[1]
+  series <- read_hydro_series(inputs$rain[[1]])
+  k <- match(time, series$time)
+  shared <- !is.na(k) & is.finite(raw$rain)
+  shared[shared] <- is.finite(series$value[k[shared]])
+  if (!any(shared)) {
+    warn(paste("The basin's rain shares no steps with the comparison's %s: the mask and the",
+               "rainfall factor were judged on that series, not this one."), name)
+  } else {
+    ratio <- sum(raw$rain[shared]) / sum(series$value[k[shared]])
+    if (!is.finite(ratio) || abs(ratio - 1) > 0.01) {
+      warn(paste("The basin's rain totals %.3f times the comparison's %s over the %d steps",
+                 "they share: the mask and the rainfall factor were judged on that series,",
+                 "not this one."), ratio, name, sum(shared))
+    }
+  }
+  s$calibration_inputs <- inputs
+  s
+}
+
 # The bounds' overrides for a basin: the batch's, with the basin's rainfall factor range.
 .basin_overrides <- function(meta, spec) {
   fc <- meta$scoring[["rainfall_factor", exact = TRUE]]
@@ -284,10 +333,13 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
     on.exit(unlink(forcing), add = TRUE)
   }
   flow <- file.path(m$folder, "flow.csv")
-  # The mask, the peak tolerance and the decisions, built as calibrate_site.R builds them.
+  # The mask, the peak tolerance and the decisions, built as calibrate_site.R builds them,
+  # after the basin's own record is checked against the rain comparison it names.
   scoring <- if (!is.null(m$scoring)) {
+    raw <- .as_forcing(file.path(m$folder, "forcing.csv"))
+    settings <- .basin_against_comparison(m$scoring, raw, m)
     record <- data.table::fread(flow)
-    scoring_inputs(m$scoring, .as_forcing(forcing)$time, unlist(m$calibration),
+    scoring_inputs(settings, raw$time, unlist(m$calibration),
                    quality = if ("quality" %in% names(record)) as.character(record$quality))
   }
   register_data(ctx$project, forcing, flow, calibration = unlist(m$calibration),

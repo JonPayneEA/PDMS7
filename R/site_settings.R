@@ -437,7 +437,8 @@ read_site_settings <- function(x) {
 #'   true flow (`forecast_use`, `peak_tolerance`), or `NULL`;
 #' - **the decisions**: each choice the run made for itself (the rainfall factor, the peak
 #'   tolerance, the mask and `choices`), why, whether a person should look, and the setting
-#'   that overrides it, for [review_calibration()].
+#'   that overrides it, for [review_calibration()]; and each of the rain comparison's
+#'   warnings, for review.
 #'
 #' `calibrate_site.R` and [calibrate_batch()] both call it, so a site and a basin with the same
 #' settings are scored alike.
@@ -522,6 +523,12 @@ scoring_inputs <- function(settings, time, calibration, quality = NULL) {
            "each setting at its own default"
          },
          review = FALSE, setting = "choices"))
+  # The rain comparison's warnings, each for a person to look at, with the comparison to rerun.
+  for (w in s$calibration_inputs$warnings) {
+    decisions[[length(decisions) + 1L]] <- list(
+      name = "the rain comparison", chosen = "it warns", reason = w, review = TRUE,
+      setting = "rain_comparison")
+  }
   list(mask = mask, peak_tolerance = peak_tolerance, decisions = decisions,
        overrides = if (!is.null(fc)) list(fc = fc))
 }

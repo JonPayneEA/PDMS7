@@ -12,6 +12,22 @@
   Each basin's mask, tolerance and decisions are registered with its data, so every stage
   scores alike and `review_batch()` lists what each basin chose. A rainfall factor range joins
   `overrides` for that basin. A basin that gives none of these keys runs exactly as before.
+- **A basin's rain checked against its rain comparison.** A site takes its rain from the
+  comparison; a basin brings its own in `forcing.csv`, while the comparison's mask and rainfall
+  factor were worked out for the series it recommends first. So the batch now checks the basin
+  against that series:
+  - a different time step fails the basin, as it stops a site;
+  - rain totalling more than 1% away from the series over the steps they share goes to the
+    review;
+  - so does a calibration that runs outside the period the comparison judged.
+
+  The raw forcing is compared, before any snow model.
+- **The comparison's warnings in the review.** `scoring_inputs()` adds each of the rain
+  comparison's warnings as a decision for review, so `review_calibration()` and
+  `review_batch()` list them for a site and a basin alike.
+- **An example `basin.yml`** comes with the package (`system.file("examples", "basin.yml",
+  package = "pdmS7")`), with every key explained. The many-catchments article has a section
+  on how each catchment is scored.
 - **One reader for both.** `read_site_settings()` and the batch resolve these keys with the
   same internal code. The new `scoring_inputs()` builds the mask, the peak tolerance and the
   decisions from them. `calibrate_site.R` and `calibrate_batch()` both call it, in place of

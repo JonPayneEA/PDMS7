@@ -35,7 +35,8 @@ rain comparison's, and the flow quality codes named in \code{mask_quality};
 true flow (\code{forecast_use}, \code{peak_tolerance}), or \code{NULL};
 \item \strong{the decisions}: each choice the run made for itself (the rainfall factor, the peak
 tolerance, the mask and \code{choices}), why, whether a person should look, and the setting
-that overrides it, for \code{\link[=review_calibration]{review_calibration()}}.
+that overrides it, for \code{\link[=review_calibration]{review_calibration()}}; and each of the rain comparison's
+warnings, for review.
 }
 
 \code{calibrate_site.R} and \code{\link[=calibrate_batch]{calibrate_batch()}} both call it, so a site and a basin with the same
