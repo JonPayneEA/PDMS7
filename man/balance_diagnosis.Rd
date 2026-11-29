@@ -78,7 +78,9 @@ flow Fu's curve allows, the gap outside it and its kind (\code{"deficit"}, \code
 flow, the gap left once each and both are taken off, and the rainfall factors the
 balance allows (\code{fc_water_low}, \code{fc_water_high}: those that put the flow inside Fu's
 range) and the rain evidence allows (\code{fc_rain_low}, \code{fc_rain_high}), for
-\code{\link[=fc_range]{fc_range()}}.}
+\code{\link[=fc_range]{fc_range()}}; and the catchment area on which the flow would fit Fu's range
+(\code{area_low_km2}, \code{area_high_km2}, beside the \code{area_km2} given), as a boundary
+drawn wrong or groundwater crossing it would move it.}
 \item{years}{The reference series' years, from \code{\link[=water_balance]{water_balance()}}, with the gap.}
 \item{series}{Each rain series' mean year over the steps every series covers.}
 \item{floods}{Each event's peak, rain, quick flow, runoff ratio, season and whether it
