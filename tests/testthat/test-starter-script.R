@@ -341,7 +341,8 @@ test_that("the rain comparison says how sure its order is and what to calibrate 
   # The band from reach.rate's rating_uncertainty(): combined where the shared gauging error is
   # given, sampling where not, never assumed; the bootstrap where reach.rate is older.
   expect_null(d$gauging_uncertainty)
-  expect_true(any(grepl("reach.rate::rating_uncertainty(candidate,", code, fixed = TRUE)))
+  expect_true(any(grepl("rating_uncertainty = if (has_e2) reach.rate::rating_uncertainty", code,
+                        fixed = TRUE)))
   # Radar by season: why the raw radar sits apart from the gauges.
   expect_true(any(grepl("radar_season <- pdmS7:::.rain_radar_season(", code, fixed = TRUE)))
   expect_true(any(grepl("radar_by_season.csv", code, fixed = TRUE)))

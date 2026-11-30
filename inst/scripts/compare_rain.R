@@ -2033,17 +2033,10 @@ if (is.null(stage_file) && !is.null(flow_station_wiski)) {
 # The gaugings and the ratings: a file name in data_folder, a data frame as exported, or one
 # reach.rate has already read (it has the columns reach.rate gives).
 read_or_take <- function(x, read, made_by_read) {
-  if (!is.data.frame(x)) return(read(here(x)))
-  if (all(made_by_read %in% names(x))) x else read(x)
+  pdmS7:::.rain_read_or_take(x, read, made_by_read, data_folder)
 }
-record_skip <- if (is.null(stage_file)) {
-  "neither stage_file nor flow_station_wiski was given"
-} else if (step_hours != 0.25) {
-  paste("it needs 15-minute data: flow averaged over a longer step is not the rating's flow at",
-        "the step's mean stage")
-} else if (!requireNamespace("reach.rate", quietly = TRUE)) {
-  "it needs the reach.rate package: remotes::install_github(\"JonPayneEA/reach.rate\")"
-}
+record_skip <- pdmS7:::.rain_record_skip(stage_file, step_hours,
+                                         requireNamespace("reach.rate", quietly = TRUE))
 if (is.null(record_skip)) {
   stage_path <- here(stage_file)
   if (!file.exists(stage_path) && !is.null(flow_station_wiski)) {
@@ -2054,34 +2047,18 @@ if (is.null(record_skip)) {
     }
     # The station's 15-minute level measure, the qualified one first; a year at a time, each
     # request after a pause, as the EA asks.
-    Sys.sleep(1)
-    found <- as.data.frame(reach.io::find_stations(wiski_ids = as.character(flow_station_wiski)))
-    level <- found[found$parameter %in% "level" & found$period %in% "15min", ]
-    level <- level[order(!grepl("qualified$", level$measure_notation)), ]
-    if (!nrow(level)) {
-      stop("No 15-minute level at WISKI ID ", flow_station_wiski, ".", call. = FALSE)
-    }
-    chunks <- reach.io::make_date_chunks(period_from, period_to)
-    say("  downloading stage at %s: %d year%s",
-        flow_station_wiski,
-        nrow(chunks),
-        if (nrow(chunks) == 1) "" else "s")
-    readings <- data.table::rbindlist(lapply(seq_len(nrow(chunks)), function(k) {
-      Sys.sleep(1)
-      reach.io::fetch_readings(level$measure_notation[1],
-                               chunks$chunk_from[k],
-                               chunks$chunk_to[k])
-    }), fill = TRUE)
-    if (!nrow(readings)) {
-      stop("No stage readings for ", flow_station_wiski, " in the dates asked.", call. = FALSE)
-    }
-    quality <- if ("quality" %in% names(readings)) readings$quality else NA_character_
-    value <- as.numeric(readings$value)
-    value[quality %in% "Missing"] <- NA
-    fwrite(data.table(time = format(readings$dateTime, "%Y-%m-%d %H:%M:%S", tz = "UTC"),
-                      value = value,
-                      quality = quality),
-           stage_path)
+    pdmS7:::.rain_download_stage(
+      flow_station_wiski, stage_path, period_from, period_to,
+      find = function(id) {
+        Sys.sleep(1)
+        reach.io::find_stations(wiski_ids = id)
+      },
+      chunks = reach.io::make_date_chunks,
+      fetch = function(measure, from, to) {
+        Sys.sleep(1)
+        reach.io::fetch_readings(measure, from, to)
+      },
+      say = say)
   }
   if (!file.exists(stage_path)) {
     stop("Cannot find ", stage_path, ". Set flow_station_wiski to download it.", call. = FALSE)
@@ -2094,13 +2071,7 @@ if (is.null(record_skip)) {
     gaugings <- read_or_take(gaugings_file,
                              function(x) reach.rate::read_gaugings(x, quiet = TRUE),
                              c("stage_m", "discharge_cms", "station_id"))
-    if (!is.null(gauging_station_id)) {
-      gaugings <- gaugings[gaugings$station_id %in% gauging_station_id, ]
-    }
-    gaugings <- gaugings[is.finite(gaugings$stage_m) & is.finite(gaugings$discharge_cms), ]
-    if (!nrow(gaugings)) {
-      stop("No gaugings with a stage and a flow in gaugings_file.", call. = FALSE)
-    }
+    gaugings <- pdmS7:::.rain_gaugings(gaugings, gauging_station_id)
   }
   top_stage <- if (!is.null(top_stage_m)) {
     top_stage_m
@@ -2123,8 +2094,7 @@ if (is.null(record_skip)) {
       stop("None of the station's ratings in ratings_file could be built.", call. = FALSE)
     }
     if (!is.null(gaugings)) {
-      starts <- tapply(as.numeric(limbs$start_date), limbs$rating_key, max, na.rm = TRUE)
-      in_force <- intersect(names(sort(starts, decreasing = TRUE)), names(ratings$tables))[1]
+      in_force <- pdmS7:::.rain_in_force(limbs, ratings$tables)
       compared <- reach.rate::compare_gaugings_to_rating(ratings$tables[[in_force]], gaugings)
       gaugings_vs_rating <- as.data.frame(compared$limbs)
       gaugings_vs_rating$rating <- in_force
@@ -2322,75 +2292,27 @@ if (is.null(candidate_skip)) {
   # Neither has stage error in it, so it is a lower bound.
   lims <- NULL
   if (candidate_boot > 0) {
-    quietly <- function(x) {
-      withCallingHandlers(logger::with_log_threshold(x, threshold = logger::WARN),
-                          warning = function(w) invokeRestart("muffleWarning"))
-    }
-    gauged <- range(gaugings$stage_m)
-    h_all <- if (!is.null(stage)) {
-      round(stage[is.finite(stage)], 3)
-    } else {
-      seq(gauged[1], gauged[2], by = 0.01)
-    }
-    steps_at <- table(h_all)
-    hs <- as.numeric(names(steps_at))
-    n_at <- as.numeric(steps_at)
-    if (has_e2) {
-      uncertainty <- withCallingHandlers(
-        tryCatch(
-          logger::with_log_threshold(
-            reach.rate::rating_uncertainty(candidate,
-                                           stage = hs,
-                                           n_draws = max(candidate_boot, 100),
-                                           gauging_uncertainty = gauging_uncertainty,
-                                           group_by = gauging_group,
-                                           seed = 1),
-            threshold = logger::WARN),
-          error = function(e) {
-            candidate_note <<- c(candidate_note,
-                                 paste("The candidate's band could not be made:",
-                                       conditionMessage(e)))
-            NULL
-          }),
-        warning = note_warning)
-      if (!is.null(uncertainty)) {
-        bands_all <- reach.rate::uncertainty_bands(uncertainty)
-        sources_done <- as.data.frame(uncertainty@assessed)
-        fwrite(bands_all, file.path(candidate_folder, "candidate_uncertainty.csv"))
-        fwrite(sources_done, file.path(candidate_folder, "candidate_uncertainty_sources.csv"))
-        done <- function(src) isTRUE(sources_done$assessed[sources_done$source == src])
-        band_source <- if (done("combined")) "combined" else if (done("sampling")) "sampling"
-        for (src in c("gauging", "combined")) {
-          if (src %in% sources_done$source && !done(src)) {
-            candidate_note <- c(candidate_note,
-                                sprintf("The %s band: %s", src,
-                                        sources_done$reason[sources_done$source == src]))
-          }
-        }
-        if (!is.null(band_source)) {
-          bb <- bands_all[bands_all$source == band_source, ]
-          k <- match(hs, bb$stage_m)
-          lims <- data.frame(lower = bb$lower[k], median = bb$median[k], upper = bb$upper[k])
-        }
-        # Other reasonable structures, over the gauged range: a range, not an interval.
-        sr <- bands_all[bands_all$source == "structure" & bands_all$support == "observed", ]
-        if (nrow(sr)) {
-          structure_range <- c(min(sr$min / sr$rating_cms - 1), max(sr$max / sr$rating_cms - 1))
-        }
-      }
-    } else {
-      boot <- tryCatch(reach.rate::rating_bootstrap(candidate), error = function(e) NULL)
-      if (!is.null(boot) && nrow(boot)) {
-        iv <- quietly(reach.rate::apply_rating_interval(data.frame(stage = hs), boot))
-        lims <- data.frame(lower = iv$discharge_lower,
-                           median = iv$discharge_median,
-                           upper = iv$discharge_upper)
-        band_source <- "sampling (bootstrap)"
-        candidate_note <- c(candidate_note,
-                            paste("This reach.rate has no rating_uncertainty(): the band is the",
-                                  "bootstrap's, sampling only. Update reach.rate for the band",
-                                  "with shared gauging error and the structural range."))
-      }
+    quietly <- pdmS7:::.rain_quietly
+    # With reach.rate's rating_uncertainty(), the combined band where the shared gauging error
+    # is given, else sampling, and the range of other reasonable structures (a range, not an
+    # interval); otherwise the bootstrap's band, sampling only.
+    candidate_band <- pdmS7:::.rain_candidate_band(
+      candidate, stage, gaugings, has_e2, candidate_boot, gauging_uncertainty, gauging_group,
+      rr = list(rating_uncertainty = if (has_e2) reach.rate::rating_uncertainty,
+                uncertainty_bands = if (has_e2) reach.rate::uncertainty_bands,
+                rating_bootstrap = reach.rate::rating_bootstrap,
+                apply_rating_interval = reach.rate::apply_rating_interval))
+    candidate_note <- c(candidate_note, candidate_band$notes)
+    hs <- candidate_band$hs
+    n_at <- candidate_band$n_at
+    gauged <- candidate_band$gauged
+    lims <- candidate_band$lims
+    band_source <- candidate_band$band_source
+    structure_range <- candidate_band$structure_range
+    if (!is.null(candidate_band$bands_all)) {
+      fwrite(candidate_band$bands_all, file.path(candidate_folder, "candidate_uncertainty.csv"))
+      fwrite(candidate_band$sources_done,
+             file.path(candidate_folder, "candidate_uncertainty_sources.csv"))
     }
   }
   band_label <- pdmS7:::.rain_band_label(band_source, gauging_uncertainty)
