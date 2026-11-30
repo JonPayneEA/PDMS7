@@ -117,8 +117,8 @@ library(data.table)
 
 # The script is written for this pdmS7 or later: an older one lacks functions it uses, and
 # would fail part way through.
-if (utils::packageVersion("pdmS7") < "0.63.0") {
-  stop("compare_rain.R needs pdmS7 0.63.0 or later; this is ",
+if (utils::packageVersion("pdmS7") < "0.67.0") {
+  stop("compare_rain.R needs pdmS7 0.67.0 or later; this is ",
        as.character(utils::packageVersion("pdmS7")),
        ". Update it with remotes::install_github(\"JonPayneEA/PDMS7\"), then restart R.",
        call. = FALSE)

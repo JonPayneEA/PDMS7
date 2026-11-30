@@ -84,7 +84,11 @@ diff finds can be traced to its section:
 
 1. **0.67.0, the analysis:** the ranking, the recommendation and the hand-off; checks 1 to
    7b; where the balance fails, what each gauge adds and the radar by season. Pure
-   computation, and where most of the new hand-worked tests go.
+   computation, and where most of the new hand-worked tests go. Built: where the balance
+   fails moved only its pure steps; its calls to reach.rate (the stage download, the record
+   check, the candidate rating and its band) read and write files, so they move with the
+   data in. The harness gained a third site, with stage, gaugings and a rating, to compare
+   that branch too.
 2. **0.68.0, the data in:** the inputs, the gauge download, the long-term average, the
    catchment averages and the radar. These touch files and restricted data, so their tests use
    synthetic files only.
