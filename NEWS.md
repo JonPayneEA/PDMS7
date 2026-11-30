@@ -1,3 +1,23 @@
+# pdmS7 0.67.0
+
+- **The rain comparison's analysis moved into the package**, the first of three steps in
+  `compare-rain-refactor-plan.md`. `compare_rain.R` now calls internal functions for its
+  analysis, each in its own file:
+  - `R/rain_ranking.R`: the ranking and how sure its order is, each series' warnings, the
+    series recommended for calibration, and the hand-off's mask and rating band;
+  - `R/rain_checks.R`: the water balance and the long-term average, the years against each
+    other, the double-mass bend, the common events and those each series missed, the kriging
+    error, the weights and their error, the radar against the gauges, and the gauges' clocks;
+  - `R/rain_influence.R`: what each gauge adds, and the radar by season;
+  - `R/rain_diagnosis.R`: where the balance fails, the dry steps, the stage spike and the
+    rating band's shares.
+
+  What the comparison computes does not change. Three synthetic sites, one with stage,
+  gaugings and a rating, give the same outputs before and after, file for file. Each function
+  has tests on hand-built series with answers worked by hand (`test-rain-ranking.R`,
+  `test-rain-checks.R`). The plots, the report, the data reading and the calls to reach.rate
+  stay in the script for the next two steps.
+
 # pdmS7 0.66.0
 
 - **The batch scored as a site is** (`mask-routes-design.md`, the last of its three steps).

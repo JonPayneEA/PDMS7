@@ -6,7 +6,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-24
-# Modified:     2026-11-24 - read_site_settings()
+# Modified:     2026-11-30 - the recommendation tested in test-rain-ranking.R
+#               2026-11-24 - read_site_settings()
 # Tier:         1
 # Inputs:       inst/scripts/calibrate_site.R, inst/examples/site.yml; settings files written
 #               to a temporary folder
@@ -305,9 +306,10 @@ test_that("the rain comparison says how sure its order is and what to calibrate 
   # The floods drawn again 200 times, the places taken in 90% of the draws.
   expect_true(any(grepl("^draws <- 200$", code)))
   expect_true(any(grepl("place_low", code, fixed = TRUE)))
-  # A list for calibration, written out, with near-copies left off.
+  # A list for calibration, written out, with near-copies left off: the choosing is
+  # .rain_recommend(), tested on its own in test-rain-ranking.R.
   expect_true(any(grepl("recommended_for_calibration.csv", code, fixed = TRUE)))
-  expect_true(any(grepl("near_copy <- function(a, b)", code, fixed = TRUE)))
+  expect_true(any(grepl(".rain_recommend(", code, fixed = TRUE)))
   # The conditional merge is kept with a key of the gauges it came from.
   expect_true(any(grepl("radar_merge_key.txt", code, fixed = TRUE)))
   # Kriging with the radar as the drift is kept the same way, with the variogram in its key.
@@ -342,20 +344,22 @@ test_that("the rain comparison says how sure its order is and what to calibrate 
   expect_null(d$gauging_uncertainty)
   expect_true(any(grepl("reach.rate::rating_uncertainty(candidate,", code, fixed = TRUE)))
   # Radar by season: why the raw radar sits apart from the gauges.
-  expect_true(any(grepl("radar_season <- radar_by_season(season_pairs,", code, fixed = TRUE)))
+  expect_true(any(grepl("radar_season <- pdmS7:::.rain_radar_season(", code, fixed = TRUE)))
   expect_true(any(grepl("radar_by_season.csv", code, fixed = TRUE)))
   # h19_season: the radar scaled by fixed monthly factors, written for a forecasting system.
   expect_true(any(grepl("season_factors <- radar_season_factors(factor_pairs)", code,
                         fixed = TRUE)))
   expect_true(any(grepl("radar_season_factors.csv", code, fixed = TRUE)))
-  # What each gauge adds: drop-one-gauge on the averages recommended.
-  expect_true(any(grepl("r <- gauge_influence(c(list(full = rains[[m]]), without), flow, floods,",
-                        code, fixed = TRUE)))
+  # What each gauge adds: drop-one-gauge on the averages recommended, .rain_influence(),
+  # tested on its own in test-rain-checks.R.
+  expect_true(any(grepl("dropped <- pdmS7:::.rain_influence(", code, fixed = TRUE)))
   # And tested out of sample, on alternate water years.
   tested <- "factor_test <- test_season_factors(factor_pairs, water_year_start = 10)"
   expect_true(any(grepl(tested, code, fixed = TRUE)))
-  # The gauges' clocks, each against the radar over it or the other gauges.
-  expect_true(any(grepl("ck <- clock_check(grid$time, G[, n], reference)", code, fixed = TRUE)))
+  # The gauges' clocks, each against the radar over it or the other gauges: .rain_clocks(),
+  # tested on its own in test-rain-checks.R.
+  expect_true(any(grepl(".rain_clocks(grid$time, G, gauge_names, radar_at_gauges)", code,
+                        fixed = TRUE)))
   expect_true(any(grepl("clock_check.csv", code, fixed = TRUE)))
   expect_true(any(grepl('exists("rating_uncertainty", envir = asNamespace("reach.rate")', code,
                         fixed = TRUE)))
