@@ -78,7 +78,7 @@ test_that("read_plot_notes() reads each note's description and its points", {
                    c("Good: lines together.", "Worry if: a line apart from the rest."))
   expect_identical(notes[["two.png"]]$points, character(0))
   # The rain comparison's own notes: one for each plot it can draw.
-  shipped <- read_plot_notes(system.file("scripts", "compare_rain.R", package = "pdmS7"))
+  shipped <- read_plot_notes(rain_notes_file())
   expect_true("largest_floods_cumulative.png" %in% names(shipped))
 })
 

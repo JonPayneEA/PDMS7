@@ -134,7 +134,7 @@ test_that("the example site.yml leaves the comparison out and forecasts stage", 
 })
 
 test_that("both scripts know the hand-off", {
-  cr <- readLines(system.file("scripts", "compare_rain.R", package = "pdmS7"))
+  cr <- rain_code()
   call <- 'write_calibration_inputs(file.path(output_folder, "calibration_inputs.yml"),'
   expect_true(any(grepl(call, cr, fixed = TRUE)))
   cs <- readLines(system.file("scripts", "calibrate_site.R", package = "pdmS7"))

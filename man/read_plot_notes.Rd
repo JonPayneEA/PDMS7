@@ -20,6 +20,6 @@ worry you (\verb{Worry if:}). \code{read_plot_notes()} reads them back, so a rep
 same words under the plot, and the script and the report never disagree.
 }
 \examples{
-notes <- read_plot_notes(system.file("scripts", "compare_rain.R", package = "pdmS7"))
+notes <- read_plot_notes(system.file("notes", "rain_comparison_plots.R", package = "pdmS7"))
 names(notes)
 }

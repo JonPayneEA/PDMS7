@@ -210,7 +210,7 @@ write_report <- function(blocks, folder, title, summary = NULL) {
 #' @return A named list, one entry per plot file: `text` (the description, one string) and
 #'   `points` (the `Good:`, `Worry if:` and like items, each one string).
 #' @examples
-#' notes <- read_plot_notes(system.file("scripts", "compare_rain.R", package = "pdmS7"))
+#' notes <- read_plot_notes(system.file("notes", "rain_comparison_plots.R", package = "pdmS7"))
 #' names(notes)
 #' @export
 read_plot_notes <- function(script) {
