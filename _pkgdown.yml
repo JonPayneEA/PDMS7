@@ -63,6 +63,7 @@ articles:
   contents:
   - reading-paths
   - data-preparation
+  - settings-files
   - example-workflow
   - synthetic-rivers
 - title: How the model works

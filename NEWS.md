@@ -1,3 +1,32 @@
+# pdmS7 0.71.0
+
+- **A new article, "Settings files".** It covers `rain.yml`, `site.yml` and `basin.yml`
+  together:
+  - how each is read and checked, and how to change a setting in R;
+  - how `rain_comparison:` takes the comparison's rain, rain error, warnings, mask and rainfall
+    factor into a site;
+  - what `choices: auto` decides;
+  - the nine scoring keys a site and a basin share;
+  - a map of every key in each file.
+
+  A test checks that the article names every key the three readers take. The script
+  `inst/examples/settings_files.R` runs the same steps on the practice catchment, line by line
+  in RStudio.
+- **`site.yml` refuses a key it does not know**, at the top or inside `site:` and `data:`,
+  naming it, as `rain.yml` already did. A misspelt key, such as `effrot: quick`, used to be
+  ignored, so its setting ran at the default without a word. The keys are listed once, in
+  `.site_keys`. `basin.yml` still ignores keys it does not read, as a basin's file may carry
+  notes such as CAMELS-GB's `source:`.
+- **Fixed:** a rainfall factor taken by `choices: auto` stayed on the comparison's range when
+  `choices` was changed to manual in R and the settings were read again. It now follows
+  `choices`. `rainfall_factor: auto`, given in the file, still holds under either. A factor
+  left unset under manual choices now gives its reason as "fixed at 1, the default under
+  choices: manual", not "fixed at 1 in the settings", which is kept for `rainfall_factor:
+  fixed`.
+- **Fixed:** the rainfall factor's reason, in `calibration_inputs.yml` and the review, said
+  "the balance shows a excess". It says "an excess". 0.70.0 mended the same slip in the
+  hand-off's warning only.
+
 # pdmS7 0.70.0
 
 - **A practice catchment for the rain comparison.** `new_rain_site()` sets up a folder for
