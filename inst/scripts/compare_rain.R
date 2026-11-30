@@ -222,11 +222,7 @@ nearby_file <- file.path(output_folder, "nearby_gauges.csv")
 
 # A gauge's name in the tables and plots: its station name, made short and safe (lower case,
 # underscores, never starting with a digit, and never the same as another's).
-name_of <- function(label) {
-  n <- gsub("^_+|_+$", "", gsub("[^a-z0-9]+", "_", tolower(label)))
-  n <- ifelse(nzchar(n) & !grepl("^[0-9]", n), n, paste0("gauge_", n))
-  make.unique(n, sep = "_")
-}
+name_of <- pdmS7:::.rain_gauge_name
 
 if (identical(gauge_source, "hydrology_api")) {
   if (!requireNamespace("reach.io", quietly = TRUE)) {
@@ -238,11 +234,7 @@ if (identical(gauge_source, "hydrology_api")) {
 
   # The 15-minute rain measure of each station found, the qualified one first where there are
   # two.
-  rain_measures <- function(found) {
-    rain <- as.data.frame(found)[found$parameter %in% "rainfall" & found$period %in% "15min", ]
-    rain <- rain[order(rain$notation, !grepl("qualified$", rain$measure_notation)), ]
-    rain[!duplicated(rain$notation), ]
-  }
+  rain_measures <- pdmS7:::.rain_measures
 
   if (!length(gauge_ids)) {
     # The search: every 15-minute rain gauge within the radius of the centroid.
@@ -258,9 +250,7 @@ if (identical(gauge_source, "hydrology_api")) {
 
     # By default, the radius reaches the boundary's farthest point from the centroid, plus
     # 10 km: a fixed radius would miss gauges beyond the far end of a long catchment.
-    reach_km <- max(sqrt((boundary$x - centroid[["x"]])^2 +
-                           (boundary$y - centroid[["y"]])^2)) / 1000
-    radius <- if (is.null(search_radius_km)) ceiling(reach_km + 10) else search_radius_km
+    radius <- pdmS7:::.rain_search_radius(boundary, centroid, search_radius_km)
 
     # The API searches by latitude and longitude, so the centroid is moved off the grid.
     lonlat <- sf::st_coordinates(sf::st_transform(sf::st_sfc(sf::st_point(unname(centroid)),
@@ -270,34 +260,17 @@ if (identical(gauge_source, "hydrology_api")) {
     rain <- rain_measures(reach.io::find_stations(lat = lonlat[1, "Y"],
                                                   long = lonlat[1, "X"],
                                                   dist = radius))
-    # Gauges are chosen and downloaded by WISKI ID, so a station without one is left out.
-    rain <- rain[!is.na(rain$wiskiID) & nzchar(rain$wiskiID), ]
-    if (!nrow(rain)) {
+    # Gauges are chosen and downloaded by WISKI ID, so a station without one is left out. Each
+    # gauge's place: inside or how far outside the boundary, and how far from the centroid. The
+    # list is sorted nearest the catchment first.
+    nearby <- pdmS7:::.rain_nearby(rain, boundary, centroid)
+    if (is.null(nearby)) {
       stop("No 15-minute rain gauges with a WISKI ID within ",
            radius,
            " km. Set ",
            "search_radius_km larger.",
            call. = FALSE)
     }
-
-    # Each gauge's place: inside or how far outside the boundary, and how far from the
-    # centroid. The list is sorted nearest the catchment first.
-    x <- as.numeric(rain$easting)
-    y <- as.numeric(rain$northing)
-    outside <- distance_to_boundary(x, y, boundary) / 1000
-    nearby <- data.frame(
-      wiski_id = rain$wiskiID,
-      label = rain$label,
-      name = name_of(rain$label),
-      x = x,
-      y = y,
-      inside = outside == 0,
-      km_outside = round(outside, 1),
-      km_from_centroid = round(sqrt((x - centroid[["x"]])^2 + (y - centroid[["y"]])^2) / 1000,
-                               1),
-      measure = rain$measure_notation
-    )
-    nearby <- nearby[order(nearby$km_outside, nearby$km_from_centroid), ]
     fwrite(nearby, nearby_file)
 
     # HOW TO READ nearby_gauges.png
@@ -378,32 +351,14 @@ if (identical(gauge_source, "hydrology_api")) {
     data.table(wiski_id = character(0))
   }
   ids <- as.character(gauge_ids)
-  if (anyDuplicated(ids)) stop("gauge_ids lists a gauge twice.", call. = FALSE)
-  info <- do.call(rbind, lapply(ids, function(id) {
-    k <- match(id, listed$wiski_id)
-    if (!is.na(k)) {
-      return(data.frame(wiski_id = id,
-                        label = listed$label[k],
-                        x = as.numeric(listed$x[k]),
-                        y = as.numeric(listed$y[k]),
-                        measure = listed$measure[k]))
-    }
-    # Not in the list (chosen without a search, or from further away): one request to find it.
+  # Not in the list (chosen without a search, or from further away): one request to find it.
+  chosen_gauges <- pdmS7:::.rain_gauge_info(ids, listed, function(id) {
     pause()
-    rain <- rain_measures(reach.io::find_stations(wiski_ids = id))
-    if (!nrow(rain)) stop("No 15-minute rainfall at WISKI ID ", id, ".", call. = FALSE)
-    data.frame(wiski_id = id,
-               label = rain$label[1],
-               x = as.numeric(rain$easting[1]),
-               y = as.numeric(rain$northing[1]),
-               measure = rain$measure_notation[1])
-  }))
+    rain_measures(reach.io::find_stations(wiski_ids = id))
+  })
+  info <- chosen_gauges$info
   # The same table as for gauge files of your own, so the rest of the script treats both alike.
-  gauges <- data.frame(name = name_of(info$label),
-                       file = paste0("rain_", ids, ".csv"),
-                       wiski_id = ids,
-                       x = info$x,
-                       y = info$y)
+  gauges <- chosen_gauges$gauges
 
   # The downloads cover the period compared and, when the gauges are corrected, the long
   # record too. A file already there is used when it was downloaded for at least that window
@@ -414,22 +369,6 @@ if (identical(gauge_source, "hydrology_api")) {
   dl_from <- if (correcting) min(period_from, correction_from) else period_from
   dl_to <- if (correcting) max(period_to, correction_to) else period_to
   record_file <- here("gauge_downloads_record.csv")
-  record <- if (file.exists(record_file)) {
-    fread(record_file, colClasses = "character")
-  } else {
-    data.table(wiski_id = character(0), from = character(0), to = character(0))
-  }
-
-  # Whether gauge i's file already covers the download window. The dates are ISO text, so
-  # they compare in order as text.
-  covered <- function(i, path) {
-    k <- match(ids[i], record$wiski_id)
-    if (!is.na(k)) return(record$from[k] <= dl_from && record$to[k] >= dl_to)
-    t <- as.POSIXct(fread(path, select = 1L)[[1]], tz = "UTC")
-    min(t, na.rm = TRUE) <= as.POSIXct(dl_from, tz = "UTC") + 86400 &&
-      max(t, na.rm = TRUE) >= as.POSIXct(dl_to, tz = "UTC") - 2 * 86400
-  }
-
   # The previous run's download table, so a gauge already downloaded keeps its counts of
   # readings and quality flags.
   earlier_file <- file.path(output_folder, "gauge_downloads.csv")
@@ -439,70 +378,17 @@ if (identical(gauge_source, "hydrology_api")) {
     data.table(wiski_id = character(0))
   }
 
-  downloads <- do.call(rbind, lapply(seq_len(nrow(gauges)), function(i) {
-    path <- here(gauges$file[i])
-    if (file.exists(path) && covered(i, path)) {
-      say("  %s (%s): using %s, already downloaded", gauges$name[i], ids[i], basename(path))
-      k <- match(ids[i], earlier$wiski_id)
-      if (!is.na(k) && !is.na(suppressWarnings(as.integer(earlier$readings[k])))) {
-        return(data.frame(gauge = gauges$name[i],
-                          wiski_id = ids[i],
-                          label = info$label[i],
-                          readings = as.integer(earlier$readings[k]),
-                          missing = as.integer(earlier$missing[k]),
-                          flags = earlier$flags[k],
-                          file = basename(path)))
-      }
-      return(data.frame(gauge = gauges$name[i],
-                        wiski_id = ids[i],
-                        label = info$label[i],
-                        readings = NA,
-                        missing = NA,
-                        flags = NA,
-                        file = basename(path)))
-    }
-
-    # A year at a time, each request after a pause.
-    chunks <- reach.io::make_date_chunks(dl_from, dl_to)
-    say("  %s (%s, %s): downloading %d year%s",
-        gauges$name[i],
-        ids[i],
-        info$label[i],
-        nrow(chunks),
-        if (nrow(chunks) == 1) "" else "s")
-    readings <- data.table::rbindlist(lapply(seq_len(nrow(chunks)), function(k) {
+  # A year at a time, each request after a pause. Readings flagged Missing become gaps; the
+  # rest are written as they came, and the window downloaded is noted, so the next run knows
+  # the file covers it. The other quality flags are counted for the summary.
+  downloads <- pdmS7:::.rain_download_gauges(
+    gauges, info, dl_from, dl_to, data_folder, record_file, earlier,
+    chunks = reach.io::make_date_chunks,
+    fetch = function(measure, from, to) {
       pause()
-      reach.io::fetch_readings(info$measure[i], chunks$chunk_from[k], chunks$chunk_to[k])
-    }), fill = TRUE)
-    if (!nrow(readings)) stop("No readings for ", ids[i], " in the dates asked.", call. = FALSE)
-
-    # Readings flagged Missing become gaps; the rest are written as they came.
-    value <- as.numeric(readings$value)
-    quality <- if ("quality" %in% names(readings)) readings$quality else rep(NA, nrow(readings))
-    value[quality %in% "Missing"] <- NA
-    data.table::fwrite(data.table::data.table(time = format(readings$dateTime,
-                                                            "%Y-%m-%d %H:%M:%S",
-                                                            tz = "UTC"),
-                                              value = value),
-                       path)
-
-    # Note the window downloaded, so the next run knows the file covers it.
-    record <<- rbind(record[record$wiski_id != ids[i]],
-                     data.table(wiski_id = ids[i], from = dl_from, to = dl_to))
-    fwrite(record, record_file)
-
-    # The other quality flags, counted for the summary.
-    flagged <- table(quality[!quality %in% c("Good", "Missing", NA)])
-    data.frame(gauge = gauges$name[i],
-               wiski_id = ids[i],
-               label = info$label[i],
-               readings = nrow(readings),
-               missing = sum(is.na(value)),
-               flags = if (length(flagged)) {
-                 paste(sprintf("%s %d", names(flagged), as.integer(flagged)), collapse = ", ")
-               } else "none",
-               file = basename(path))
-  }))
+      reach.io::fetch_readings(measure, from, to)
+    },
+    say = say)
   fwrite(downloads, file.path(output_folder, "gauge_downloads.csv"))
 } else if (!identical(gauge_source, "files")) {
   stop("gauge_source must be \"hydrology_api\" or \"files\".", call. = FALSE)
