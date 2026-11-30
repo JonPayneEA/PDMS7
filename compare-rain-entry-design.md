@@ -1,6 +1,7 @@
 # compare_rain(settings): design
 
-Status: proposed 2026-11-30, for approval before code. This is step 3 of
+Status: agreed 2026-11-30, with the three recommendations taken; built in 0.69.0, with the
+departure noted under The stages. This is step 3 of
 `compare-rain-refactor-plan.md`. Steps 1 and 2 (0.67.0, 0.68.0) moved the analysis and the
 data in into the package.
 
@@ -64,6 +65,13 @@ stages' results by name and returning its own:
    season, where the balance fails and the hand-off;
 5. `.rain_plots()` and `.rain_report()`: the PNGs, `report.html` and `summary.md`, from the
    results alone.
+
+As built, stages 1 and 2 are one (`.rain_stage_data()`), and each stage draws its own plots
+when `report = TRUE`, rather than a separate plot stage. Several plots sit inside the branch
+that makes their data (the effective gauges inside the weights, the radar against the gauges
+inside the radar, drop-one-gauge inside its rebuild), and lifting them out would mean repeating
+each branch's condition. The report stage (`.rain_stage_report()`) builds the report from the
+results alone, as planned.
 
 No stage reads a variable it was not given. The stages call the step 1 and step 2 functions;
 the orchestration they still hold is what is left in the script now. The reach.io and

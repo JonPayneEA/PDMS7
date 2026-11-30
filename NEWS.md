@@ -1,3 +1,24 @@
+# pdmS7 0.69.0
+
+- **`compare_rain(settings)`**, new and exported, runs the rain comparison in one call, the
+  last of three steps in `compare-rain-refactor-plan.md` (`compare-rain-entry-design.md`). It
+  writes the output folder as the script did and returns a `pdm_rain_comparison` holding every
+  table: the series, the averages built and those skipped, the ranking, the recommendation,
+  each check, the diagnosis, the hand-off and the warnings. It has a print method.
+  - `report = FALSE` writes the tables and the hand-off without the plots and the report, for
+    a batch or a test.
+  - The gauge search and the radar scan end the run with a `pdm_gauge_search` or a
+    `pdm_radar_layouts`, each printing what to do next, in place of stopping R.
+  - Inside, four stages run in turn (`R/rain_stage_*.R`): the data in, the checks, the
+    decisions and the report. Each is given only the names it reads, worked out from its code
+    and listed in `.rain_stage_inputs`.
+- **`compare_rain.R` is a wrapper**, 170 lines where it was 4,452 at 0.66.0. It reads
+  `rain.yml` (or takes `rain_settings` from the session) and calls `compare_rain()`. The files
+  it writes are unchanged.
+- **The plots' HOW TO READ notes** are in `inst/notes/rain_comparison_plots.R`, read into the
+  report by `read_plot_notes()`, since an installed package keeps no R sources. A test checks
+  that every plot drawn has a note and every note a plot.
+
 # pdmS7 0.68.0
 
 - **The rain comparison's data in moved into the package**, the second of three steps in

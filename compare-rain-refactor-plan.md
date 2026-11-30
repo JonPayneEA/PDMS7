@@ -98,7 +98,8 @@ diff finds can be traced to its section:
    with the rating, so the call stays word for word).
 3. **0.69.0, the report, the plots and phase 3:** after the report and plots move, the script
    is a sequence of calls, and `compare_rain(settings)` follows in the same PR, after a short
-   note on its results object.
+   note on its results object. Built to `compare-rain-entry-design.md`: four stages, each
+   drawing its own plots when `report = TRUE`, then the report from the results.
 
 ## Phase 3, in outline
 
