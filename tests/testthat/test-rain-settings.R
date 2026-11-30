@@ -8,11 +8,11 @@ write_settings <- function(..., folder = withr::local_tempdir(.local_envir = par
 }
 
 # The settings block of compare_rain.R, run on its own in env: what the script does before it
-# reads any data.
+# calls compare_rain().
 run_settings_block <- function(env) {
   code <- readLines(system.file("scripts", "compare_rain.R", package = "pdmS7"))
   from <- grep("^# ---- Settings: read from rain.yml", code)
-  to <- grep("^# ---- Read and line up the data", code) - 1
+  to <- grep("^# ---- The comparison", code) - 1
   eval(parse(text = code[from:to]), envir = env)
 }
 
@@ -31,7 +31,7 @@ test_that("the template holds the defaults, key for key", {
 })
 
 test_that("every setting is a variable the script uses", {
-  code <- readLines(system.file("scripts", "compare_rain.R", package = "pdmS7"))
+  code <- rain_code()
   used <- code[!grepl("^\\s*#", code)]
   for (key in names(pdmS7:::.rain_defaults())) {
     expect_true(any(grepl(sprintf("\\b%s\\b", key), used)), info = key)
@@ -135,15 +135,15 @@ test_that("the script reads rain.yml, or settings_file, and makes each setting a
   expect_error(run_settings_block(env), "No settings file .*Copy the template")
   writeLines(c("area_km2: 52.3", "gauge_ids: [254336TP]"), "rain.yml")
   expect_output(run_settings_block(env), "Settings from .*rain.yml")
-  expect_identical(env$area_km2, 52.3)
-  expect_identical(env$gauge_ids, "254336TP")
-  expect_identical(env$candidate_boot, 500)
+  expect_identical(env$rain_settings$area_km2, 52.3)
+  expect_identical(env$rain_settings$gauge_ids, "254336TP")
+  expect_identical(env$rain_settings$candidate_boot, 500)
   # settings_file names another file.
   env2 <- new.env(parent = globalenv())
   writeLines("area_km2: 10", "other.yml")
   env2$settings_file <- "other.yml"
   expect_output(run_settings_block(env2), "other.yml")
-  expect_identical(env2$area_km2, 10)
+  expect_identical(env2$rain_settings$area_km2, 10)
 })
 
 test_that("the script keeps settings changed in R, unless the file changed since", {
@@ -154,13 +154,13 @@ test_that("the script keeps settings changed in R, unless the file changed since
   env$rain_settings <- read_rain_settings("rain.yml")
   env$rain_settings$step_hours <- 1
   expect_output(run_settings_block(env), "Settings from")
-  expect_identical(env$step_hours, 1)
+  expect_identical(env$rain_settings$step_hours, 1)
   # The file edited after it was read: read again, with a message, and the change in R dropped.
   writeLines("area_km2: 60", "rain.yml")
   Sys.setFileTime("rain.yml", attr(env$rain_settings, "mtime") + 10)
   expect_message(expect_output(run_settings_block(env)), "has changed since")
-  expect_identical(env$area_km2, 60)
-  expect_identical(env$step_hours, 0.25)
+  expect_identical(env$rain_settings$area_km2, 60)
+  expect_identical(env$rain_settings$step_hours, 0.25)
 })
 
 test_that("a setting that must be given says what to give", {
