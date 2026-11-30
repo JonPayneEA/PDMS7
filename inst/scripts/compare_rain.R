@@ -9,7 +9,8 @@
 # Author:       pdmS7 contributors
 # Created:      2026-11-24
 # Tier:         1
-# Modified:     2026-11-30 - the analysis moved into the package (R/rain_*.R), unchanged
+# Modified:     2026-11-30 - the data in moved into the package (R/rain_*.R), unchanged
+#               2026-11-30 - the analysis moved into the package (R/rain_*.R), unchanged
 #               2026-11-29 - the PET checked against Oudin's estimate from the temperature
 #               2026-11-29 - where the flow's quality codes fall, by band and by year
 #               2026-11-29 - the catchment area that would close the balance's gap
@@ -117,8 +118,8 @@ library(data.table)
 
 # The script is written for this pdmS7 or later: an older one lacks functions it uses, and
 # would fail part way through.
-if (utils::packageVersion("pdmS7") < "0.67.0") {
-  stop("compare_rain.R needs pdmS7 0.67.0 or later; this is ",
+if (utils::packageVersion("pdmS7") < "0.68.0") {
+  stop("compare_rain.R needs pdmS7 0.68.0 or later; this is ",
        as.character(utils::packageVersion("pdmS7")),
        ". Update it with remotes::install_github(\"JonPayneEA/PDMS7\"), then restart R.",
        call. = FALSE)
