@@ -482,67 +482,34 @@ if (!identical(lta_correction, "none")) {
 # A weighted average, renormalised over the gauges reporting at each step, as a weighting
 # method does when a gauge is missing: the weights of the missing gauges are shared among the
 # rest. A step with no weighted gauge reporting is missing.
-weighted_average <- function(w) {
-  full <- stats::setNames(rep(0, length(gauge_names)), gauge_names)
-  full[names(w)] <- w
-  reporting <- !is.na(G)
-  # At each step: the weight of the gauges reporting, and their weighted rain.
-  share <- as.numeric(reporting %*% full)
-  total <- as.numeric(ifelse(reporting, G, 0) %*% full)
-  out <- total / share
-  out[share <= 0] <- NA
-  out
-}
+weighted_average <- function(w) pdmS7:::.rain_weighted_average(G, w)
 
 # The grid over the catchment, for the multiquadric average and the Thiessen weights from the
 # geometry: each gauge's share of the cells inside the boundary that lie nearest to it.
 geometry_weights <- NULL
 if (!is.null(boundary) && have_positions) {
-  cells_x <- seq(min(boundary$x) - grid_spacing_m,
-                 max(boundary$x) + grid_spacing_m,
-                 by = grid_spacing_m)
-  cells_y <- seq(min(boundary$y) - grid_spacing_m,
-                 max(boundary$y) + grid_spacing_m,
-                 by = grid_spacing_m)
-  cell_grid <- list(x = cells_x, y = cells_y)
-  # TRUE for the cells whose centres fall inside the boundary.
-  mask <- catchment_mask(cells_x, cells_y, boundary)
-  inside_cells <- which(mask, arr.ind = TRUE)
-  cx <- cells_x[inside_cells[, 1]]
-  cy <- cells_y[inside_cells[, 2]]
-  # For each cell inside, the nearest gauge; each gauge's weight is its share of the cells.
-  nearest <- apply(outer(cx, gauges$x, `-`)^2 + outer(cy, gauges$y, `-`)^2, 1, which.min)
-  geometry_weights <- stats::setNames(tabulate(nearest, length(gauge_names)) / length(nearest),
-                                      gauge_names)
+  # TRUE for the cells whose centres fall inside the boundary; for each cell inside, the
+  # nearest gauge; each gauge's weight is its share of the cells.
+  cells <- pdmS7:::.rain_cell_grid(boundary, gauges, gauge_names, grid_spacing_m)
+  cells_x <- cells$cells_x
+  cells_y <- cells$cells_y
+  cell_grid <- cells$cell_grid
+  mask <- cells$mask
+  inside_cells <- cells$inside_cells
+  nearest <- cells$nearest
+  geometry_weights <- cells$weights
 }
 
 # With no Thiessen weights given, those from the geometry stand in.
-thiessen_source <- "given"
-if (!length(thiessen_weights) && !is.null(geometry_weights)) {
-  thiessen_weights <- geometry_weights[geometry_weights > 0]
-  thiessen_source <- "from the geometry"
-}
-
 # thiessen and equal use the gauges with a Thiessen weight; equal_all every gauge, built only
-# when some gauge has no weight (otherwise it would be the same as equal).
-inside <- names(thiessen_weights)[thiessen_weights > 0]
-weights <- list()
-if (length(inside)) {
-  weights$thiessen <- thiessen_weights
-  weights$equal <- stats::setNames(rep(1 / length(inside), length(inside)), inside)
-}
-if (length(setdiff(gauge_names, inside))) {
-  weights$equal_all <- stats::setNames(rep(1 / length(gauge_names), length(gauge_names)),
-                                       gauge_names)
-} else {
-  skip_method("equal_all", "every gauge has a Thiessen weight, so it would be the same as equal")
-}
-if (!length(inside)) {
-  skip_method("thiessen", "no Thiessen weights were given and there is no boundary to make them")
-  skip_method("equal", "no Thiessen weights were given and there is no boundary to make them")
-}
-# Only the averages asked for.
-weights <- weights[intersect(names(weights), rain_methods)]
+# when some gauge has no weight (otherwise it would be the same as equal). Only the averages
+# asked for.
+weight_sets <- pdmS7:::.rain_weight_sets(thiessen_weights, gauge_names, geometry_weights,
+                                         rain_methods)
+thiessen_weights <- weight_sets$thiessen_weights
+thiessen_source <- weight_sets$thiessen_source
+weights <- weight_sets$weights
+for (n in names(weight_sets$skipped)) skip_method(n, weight_sets$skipped[[n]])
 built <- lapply(weights, weighted_average)
 
 # Multiquadric: a smooth surface through every gauge, inside the catchment or near it, averaged
@@ -575,8 +542,7 @@ if (is.null(boundary)) {
                           method = "multiquadric")
     multiquadric_c <- fit$c
     if ("multiquadric" %in% rain_methods) {
-      built$multiquadric <- dry_or_missing
-      built$multiquadric[wet_steps] <- fit$rain
+      built$multiquadric <- pdmS7:::.rain_on_wet_steps(fit$rain, dry_or_missing, wet_steps)
     }
   }
 
@@ -588,8 +554,7 @@ if (is.null(boundary)) {
                               cell_grid,
                               mask,
                               method = "idw")
-    built$idw <- dry_or_missing
-    built$idw[wet_steps] <- fit_idw$rain
+    built$idw <- pdmS7:::.rain_on_wet_steps(fit_idw$rain, dry_or_missing, wet_steps)
   }
 
   # Block kriging: a variogram fitted once to the gauges' wet steps (rain relative to each
@@ -611,10 +576,8 @@ if (is.null(boundary)) {
                                 mask,
                                 method = "kriging",
                                 variogram = rain_variogram)
-        built$kriging <- dry_or_missing
-        built$kriging[wet_steps] <- fit_k$rain
-        built_se$kriging <- dry_or_missing
-        built_se$kriging[wet_steps] <- fit_k$se
+        built$kriging <- pdmS7:::.rain_on_wet_steps(fit_k$rain, dry_or_missing, wet_steps)
+        built_se$kriging <- pdmS7:::.rain_on_wet_steps(fit_k$se, dry_or_missing, wet_steps)
       }
     }
   }
@@ -629,14 +592,9 @@ if (is.null(boundary)) {
 # flat grid gives the plain multiquadric exactly.
 if (!is.null(lta)) {
   # The long-term average at every cell of the multiquadric's grid.
-  lta_cells <- matrix(lta_at(lta,
-                             rep(cells_x, length(cells_y)),
-                             rep(cells_y, each = length(cells_x))),
-                      length(cells_x))
-  if (anyNA(lta_cells[mask])) {
-    stop("The long-term average grid has no value for part of the catchment.", call. = FALSE)
-  }
-  lta_catchment <- mean(lta_cells[mask])
+  lta_grid_cells <- pdmS7:::.rain_lta_cells(lta, cells_x, cells_y, mask)
+  lta_cells <- lta_grid_cells$cells
+  lta_catchment <- lta_grid_cells$catchment
   if ("multiquadric_lta" %in% rain_methods) {
     say("Multiquadric scaled by the long-term average (catchment %.0f mm a year)",
         lta_catchment)
@@ -647,8 +605,8 @@ if (!is.null(lta)) {
                               cell_grid,
                               ifelse(mask, lta_cells, 0),
                               method = "multiquadric")
-    built$multiquadric_lta <- dry_or_missing
-    built$multiquadric_lta[wet_steps] <- fit_lta$rain
+    built$multiquadric_lta <- pdmS7:::.rain_on_wet_steps(fit_lta$rain, dry_or_missing,
+                                                         wet_steps)
     multiquadric_lta_c <- fit_lta$c
   }
   # Kriging with the long-term average as the drift: the gauges fitted around its pattern.
@@ -662,10 +620,8 @@ if (!is.null(lta)) {
                               variogram = rain_variogram,
                               drift = lta_cells,
                               drift_at_gauges = unname(lta_gauges))
-    built$ked_lta <- dry_or_missing
-    built$ked_lta[wet_steps] <- fit_ked$rain
-    built_se$ked_lta <- dry_or_missing
-    built_se$ked_lta[wet_steps] <- fit_ked$se
+    built$ked_lta <- pdmS7:::.rain_on_wet_steps(fit_ked$rain, dry_or_missing, wet_steps)
+    built_se$ked_lta <- pdmS7:::.rain_on_wet_steps(fit_ked$se, dry_or_missing, wet_steps)
   }
 } else {
   skip_method("multiquadric_lta", "it needs lta_rain_file, the long-term average grid")
