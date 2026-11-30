@@ -6,7 +6,8 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-24
-# Modified:     2026-11-24 - First version
+# Modified:     2026-11-29 - the scoring settings shared with the batch; scoring_inputs()
+#               2026-11-24 - First version
 # Tier:         1
 # Inputs:       A settings file like inst/examples/site.yml, or settings already read
 # Outputs:      A checked list of class pdm_site_settings, every path made absolute
@@ -188,69 +189,7 @@ read_site_settings <- function(x) {
   s$calibration_inputs <- inputs
   s$rain_from_comparison <- isTRUE(s$rain_from_comparison) && !is.null(inputs)
   s$rain_error_from_comparison <- isTRUE(s$rain_error_from_comparison) && !is.null(inputs)
-  s$forecast_use <- as.character(or(s$forecast_use, "stage"))
-  if (length(s$forecast_use) != 1 ||
-      !s$forecast_use %in% c("stage", "hydrodynamic_rated", "hydrodynamic_own")) {
-    fail("forecast_use must be stage, hydrodynamic_rated or hydrodynamic_own.")
-  }
-  # The peak tolerance (calibration-mask-design.md), with the reason for it recorded, as every
-  # run catalogues how it scored the peaks.
-  pt <- or(s$peak_tolerance, "auto")
-  own <- identical(s$forecast_use, "hydrodynamic_own")
-  if (identical(pt, "auto")) {
-    s$peak_tolerance_factor <- if (own) 0.5 else 0
-    s$peak_tolerance_reason <- if (own) {
-      paste("auto, for forecast_use hydrodynamic_own: half the rating's 95% band, about one",
-            "standard error, so errors within the rating's own noise do not count")
-    } else {
-      sprintf(paste("auto, for forecast_use %s: none, as the rating's error cancels where the",
-                    "forecasts go back through the same rating"), s$forecast_use)
-    }
-  } else if (is.numeric(pt) && length(pt) == 1 && is.finite(pt) && pt >= 0) {
-    s$peak_tolerance_factor <- as.numeric(pt)
-    s$peak_tolerance_reason <- sprintf("given in the settings: %g times the rating's band", pt)
-  } else {
-    fail("peak_tolerance must be auto, 0, or a multiple of the rating's band such as 0.5.")
-    s$peak_tolerance_factor <- 0
-  }
-  s$peak_tolerance_cap <- suppressWarnings(as.numeric(or(s$peak_tolerance_cap, 0.5)))
-  if (length(s$peak_tolerance_cap) != 1 || !is.finite(s$peak_tolerance_cap) ||
-      s$peak_tolerance_cap < 0 || s$peak_tolerance_cap > 1) {
-    fail("peak_tolerance_cap must be a share between 0 and 1, such as 0.5.")
-  }
-  # Set with [<- and read with [[ ]]: `$` would partial-match rating_band to
-  # rating_band_source once rating_band were NULL.
-  s["rating_band"] <- list(if (!is.null(inputs)) inputs$rating_band)
-  s["rating_band_source"] <- list(if (!is.null(inputs)) inputs$rating_band_source)
-  if (s$peak_tolerance_factor > 0 && is.null(s[["rating_band"]])) {
-    fail("peak_tolerance needs the rating's band, from the rain comparison (rain_comparison:, ",
-         "run with gaugings), and there is none: set peak_tolerance: 0, or give the gaugings.")
-  }
-  # The mask: periods given by hand, quality codes if asked, and the rain comparison's periods.
-  s$mask_quality <- as.character(unlist(s$mask_quality))
-  periods <- s$mask_periods
-  if (length(periods) && !is.data.frame(periods)) {
-    ok <- is.list(periods) && all(vapply(periods, function(p) {
-      is.list(p) && !is.null(p$from) && !is.null(p$to)
-    }, logical(1)))
-    if (!ok) {
-      fail("mask_periods must be a list of {from: ..., to: ..., reason: ...}.")
-      periods <- NULL
-    } else {
-      periods <- data.frame(
-        from = vapply(periods, function(p) as.character(p$from), ""),
-        to = vapply(periods, function(p) as.character(p$to), ""),
-        reason = vapply(periods, function(p) as.character(p$reason %||% "given by hand"), ""))
-    }
-  }
-  if (is.data.frame(periods) && nrow(periods)) {
-    bad <- is.na(as.POSIXct(periods$from, tz = "UTC", optional = TRUE)) |
-      is.na(as.POSIXct(periods$to, tz = "UTC", optional = TRUE))
-    if (any(bad)) {
-      fail("mask_periods: each from and to must be a date-time, such as \"2015-12-05 06:00\".")
-    }
-  }
-  s$mask_periods <- if (is.data.frame(periods) && nrow(periods)) periods
+  s <- .scoring_settings(s, inputs, fail)
   rain <- s$rain
   if (!is.null(rain) && !is.list(rain)) rain <- list(rain = rain)
   if (!length(rain)) {
@@ -309,54 +248,6 @@ read_site_settings <- function(x) {
   if (!s$effort %in% c("quick", "standard", "thorough")) {
     fail("effort must be quick, standard or thorough, not '", s$effort, "'.")
   }
-  # choices: auto takes every automatic choice a setting left unset; manual, the default, leaves
-  # each at its own default. A setting given in the file wins either way.
-  s$choices <- as.character(or(s$choices, "manual"))
-  if (length(s$choices) != 1 || !s$choices %in% c("auto", "manual")) {
-    fail("choices must be auto or manual.")
-    s$choices <- "manual"
-  }
-  # Read by exact name throughout: `$` would partial-match rainfall_factor to its _reason.
-  fc <- s[["rainfall_factor", exact = TRUE]]
-  # Settings read again in R: a factor this check resolved from auto, unchanged since, is still
-  # auto, so it keeps its reason and its review; one changed in R counts as given.
-  if (isTRUE(s[["rainfall_factor_from_auto", exact = TRUE]]) &&
-      identical(fc, s[["rainfall_factor_auto_value", exact = TRUE]])) {
-    fc <- "auto"
-  }
-  if (is.null(fc)) fc <- if (identical(s$choices, "auto")) "auto" else "fixed"
-  s$rainfall_factor_review <- FALSE
-  s$rainfall_factor_from_auto <- identical(fc, "auto")
-  if (identical(fc, "auto")) {
-    decided <- s$calibration_inputs$rainfall_factor
-    if (is.null(decided)) {
-      s$rainfall_factor_reason <- paste("auto, but there is no rain comparison's decision to",
-                                        "take (rain_comparison:): fixed at 1")
-      fc <- "fixed"
-    } else {
-      s$rainfall_factor_reason <- paste("auto, from the rain comparison:", decided$reason)
-      s$rainfall_factor_review <- isTRUE(decided$review)
-      fc <- if (is.null(decided$range)) "fixed" else decided$range
-    }
-  } else if (identical(fc, "fixed") || identical(fc, 1) || identical(fc, 1L)) {
-    s$rainfall_factor_reason <- "fixed at 1 in the settings"
-  } else {
-    s$rainfall_factor_reason <- "a range given in the settings"
-  }
-  # Kept as an element even when NULL, so it never vanishes from the list.
-  s["rainfall_factor"] <- list(if (is.null(fc) || identical(fc, "fixed") || identical(fc, 1) ||
-                                   identical(fc, 1L)) {
-    NULL
-  } else if (is.numeric(fc) && length(fc) == 2 && all(is.finite(fc)) && fc[1] > 0 &&
-             fc[1] < fc[2]) {
-    as.numeric(fc)
-  } else {
-    fail("rainfall_factor must be fixed, auto, or a range such as [0.9, 1.3].")
-    NULL
-  })
-  s["rainfall_factor_auto_value"] <- list(if (s$rainfall_factor_from_auto) {
-    s[["rainfall_factor", exact = TRUE]]
-  })
   th <- s$thresholds
   if (is.list(th) && length(th) && !is.data.frame(th)) {
     ok <- vapply(th, function(t) !is.null(t$name) && is.numeric(t$value), logical(1))
@@ -407,6 +298,239 @@ read_site_settings <- function(x) {
          if (length(hints)) paste0("\n\n", paste(hints, collapse = "\n")), call. = FALSE)
   }
   structure(s, class = "pdm_site_settings")
+}
+
+# The settings for how a calibration is scored and what it may choose for itself, shared by a
+# site's settings and a batch's basin.yml so both read them alike: forecast_use, the peak
+# tolerance and its cap, the rating's band, the mask (quality codes and periods), choices and
+# the rainfall factor. `inputs` is what read_calibration_inputs() read from the rain
+# comparison, or NULL; `band` and `band_source` a rating's band given directly, which the
+# rain comparison's replaces when there is none. Each problem is passed to `fail`.
+.scoring_settings <- function(s, inputs, fail, band = NULL, band_source = NULL) {
+  or <- function(x, y) if (is.null(x) || (length(x) == 1 && is.na(x))) y else x
+  s$forecast_use <- as.character(or(s$forecast_use, "stage"))
+  if (length(s$forecast_use) != 1 ||
+      !s$forecast_use %in% c("stage", "hydrodynamic_rated", "hydrodynamic_own")) {
+    fail("forecast_use must be stage, hydrodynamic_rated or hydrodynamic_own.")
+  }
+  # The peak tolerance (calibration-mask-design.md), with the reason for it recorded, as every
+  # run catalogues how it scored the peaks.
+  pt <- or(s$peak_tolerance, "auto")
+  own <- identical(s$forecast_use, "hydrodynamic_own")
+  if (identical(pt, "auto")) {
+    s$peak_tolerance_factor <- if (own) 0.5 else 0
+    s$peak_tolerance_reason <- if (own) {
+      paste("auto, for forecast_use hydrodynamic_own: half the rating's 95% band, about one",
+            "standard error, so errors within the rating's own noise do not count")
+    } else {
+      sprintf(paste("auto, for forecast_use %s: none, as the rating's error cancels where the",
+                    "forecasts go back through the same rating"), s$forecast_use)
+    }
+  } else if (is.numeric(pt) && length(pt) == 1 && is.finite(pt) && pt >= 0) {
+    s$peak_tolerance_factor <- as.numeric(pt)
+    s$peak_tolerance_reason <- sprintf("given in the settings: %g times the rating's band", pt)
+  } else {
+    fail("peak_tolerance must be auto, 0, or a multiple of the rating's band such as 0.5.")
+    s$peak_tolerance_factor <- 0
+  }
+  s$peak_tolerance_cap <- suppressWarnings(as.numeric(or(s$peak_tolerance_cap, 0.5)))
+  if (length(s$peak_tolerance_cap) != 1 || !is.finite(s$peak_tolerance_cap) ||
+      s$peak_tolerance_cap < 0 || s$peak_tolerance_cap > 1) {
+    fail("peak_tolerance_cap must be a share between 0 and 1, such as 0.5.")
+  }
+  # Set with [<- and read with [[ ]]: `$` would partial-match rating_band to
+  # rating_band_source once rating_band were NULL.
+  if (!is.null(inputs) && !is.null(inputs$rating_band)) {
+    band <- inputs$rating_band
+    band_source <- inputs$rating_band_source
+  }
+  s["rating_band"] <- list(band)
+  s["rating_band_source"] <- list(if (!is.null(band)) band_source)
+  if (s$peak_tolerance_factor > 0 && is.null(s[["rating_band"]])) {
+    fail("peak_tolerance needs the rating's band, from the rain comparison (rain_comparison:, ",
+         "run with gaugings), and there is none: set peak_tolerance: 0, or give the gaugings.")
+  }
+  # The mask: periods given by hand, quality codes if asked, and the rain comparison's periods.
+  s$mask_quality <- as.character(unlist(s$mask_quality))
+  periods <- s$mask_periods
+  if (length(periods) && !is.data.frame(periods)) {
+    ok <- is.list(periods) && all(vapply(periods, function(p) {
+      is.list(p) && !is.null(p$from) && !is.null(p$to)
+    }, logical(1)))
+    if (!ok) {
+      fail("mask_periods must be a list of {from: ..., to: ..., reason: ...}.")
+      periods <- NULL
+    } else {
+      periods <- data.frame(
+        from = vapply(periods, function(p) as.character(p$from), ""),
+        to = vapply(periods, function(p) as.character(p$to), ""),
+        reason = vapply(periods, function(p) as.character(p$reason %||% "given by hand"), ""))
+    }
+  }
+  if (is.data.frame(periods) && nrow(periods)) {
+    bad <- is.na(as.POSIXct(periods$from, tz = "UTC", optional = TRUE)) |
+      is.na(as.POSIXct(periods$to, tz = "UTC", optional = TRUE))
+    if (any(bad)) {
+      fail("mask_periods: each from and to must be a date-time, such as \"2015-12-05 06:00\".")
+    }
+  }
+  s$mask_periods <- if (is.data.frame(periods) && nrow(periods)) periods
+  # choices: auto takes every automatic choice a setting left unset; manual, the default, leaves
+  # each at its own default. A setting given in the file wins either way.
+  s$choices <- as.character(or(s$choices, "manual"))
+  if (length(s$choices) != 1 || !s$choices %in% c("auto", "manual")) {
+    fail("choices must be auto or manual.")
+    s$choices <- "manual"
+  }
+  # Read by exact name throughout: `$` would partial-match rainfall_factor to its _reason.
+  fc <- s[["rainfall_factor", exact = TRUE]]
+  # Settings read again in R: a factor this check resolved from auto, unchanged since, is still
+  # auto, so it keeps its reason and its review; one changed in R counts as given.
+  if (isTRUE(s[["rainfall_factor_from_auto", exact = TRUE]]) &&
+      identical(fc, s[["rainfall_factor_auto_value", exact = TRUE]])) {
+    fc <- "auto"
+  }
+  if (is.null(fc)) fc <- if (identical(s$choices, "auto")) "auto" else "fixed"
+  s$rainfall_factor_review <- FALSE
+  s$rainfall_factor_from_auto <- identical(fc, "auto")
+  if (identical(fc, "auto")) {
+    decided <- s$calibration_inputs$rainfall_factor
+    if (is.null(decided)) {
+      s$rainfall_factor_reason <- paste("auto, but there is no rain comparison's decision to",
+                                        "take (rain_comparison:): fixed at 1")
+      fc <- "fixed"
+    } else {
+      s$rainfall_factor_reason <- paste("auto, from the rain comparison:", decided$reason)
+      s$rainfall_factor_review <- isTRUE(decided$review)
+      fc <- if (is.null(decided$range)) "fixed" else decided$range
+    }
+  } else if (identical(fc, "fixed") || identical(fc, 1) || identical(fc, 1L)) {
+    s$rainfall_factor_reason <- "fixed at 1 in the settings"
+  } else {
+    s$rainfall_factor_reason <- "a range given in the settings"
+  }
+  # Kept as an element even when NULL, so it never vanishes from the list.
+  s["rainfall_factor"] <- list(if (is.null(fc) || identical(fc, "fixed") || identical(fc, 1) ||
+                                   identical(fc, 1L)) {
+    NULL
+  } else if (is.numeric(fc) && length(fc) == 2 && all(is.finite(fc)) && fc[1] > 0 &&
+             fc[1] < fc[2]) {
+    as.numeric(fc)
+  } else {
+    fail("rainfall_factor must be fixed, auto, or a range such as [0.9, 1.3].")
+    NULL
+  })
+  s["rainfall_factor_auto_value"] <- list(if (s$rainfall_factor_from_auto) {
+    s[["rainfall_factor", exact = TRUE]]
+  })
+  s
+}
+
+#' What a calibration leaves out, how it scores the peaks, and what it chose for itself
+#'
+#' Builds, from settings read by [read_site_settings()] or a batch's `basin.yml`, the three
+#' things a calibration project registers with its data ([register_data()]):
+#'
+#' - **the mask** ([calibration_mask()]): the periods given by hand (`mask_periods`) and the
+#'   rain comparison's, and the flow quality codes named in `mask_quality`;
+#' - **the peak tolerance**: the rating's band, its factor and cap, where the forecasts need
+#'   true flow (`forecast_use`, `peak_tolerance`), or `NULL`;
+#' - **the decisions**: each choice the run made for itself (the rainfall factor, the peak
+#'   tolerance, the mask and `choices`), why, whether a person should look, and the setting
+#'   that overrides it, for [review_calibration()]; and each of the rain comparison's
+#'   warnings, for review.
+#'
+#' `calibrate_site.R` and [calibrate_batch()] both call it, so a site and a basin with the same
+#' settings are scored alike.
+#'
+#' @param settings A `pdm_site_settings`, or a plain list of the keys (`forecast_use`,
+#'   `peak_tolerance`, `peak_tolerance_cap`, `rating_band`, `mask_periods`, `mask_quality`,
+#'   `rainfall_factor`, `choices`), resolved as a site's settings are.
+#' @param time The step-start times of the record, POSIXct in UTC.
+#' @param calibration The calibration window: two date-times, or two row numbers.
+#' @param quality The flow's quality code at each step, or `NULL`.
+#' @return A list: `mask` (a [calibration_mask()] result), `peak_tolerance` (a list for
+#'   [register_data()], or `NULL`), `decisions` (a list for [register_data()]) and `overrides`
+#'   (`list(fc = range)` when the rainfall factor is searched, else `NULL`, for
+#'   [calibration_bounds()]).
+#' @examples
+#' time <- seq(as.POSIXct("2015-10-01", tz = "UTC"), by = 3600, length.out = 48)
+#' keys <- list(mask_periods = data.frame(from = "2015-10-02 00:00", to = "2015-10-02 05:00",
+#'                                        reason = "gauge fault"))
+#' scoring_inputs(keys, time, calibration = c(1, 48))$decisions[[3]]$chosen
+#' @seealso [read_site_settings()], [calibration_mask()], [review_calibration()]
+#' @export
+scoring_inputs <- function(settings, time, calibration, quality = NULL) {
+  s <- settings
+  # Plain keys, not yet resolved: resolved here as a site's or a basin's would be.
+  if (is.null(s[["peak_tolerance_factor", exact = TRUE]])) {
+    .check(is.list(s), "settings must be a list of the scoring keys")
+    keys <- c("forecast_use", "peak_tolerance", "peak_tolerance_cap", "rainfall_factor",
+              "mask_periods", "mask_quality", "choices", "calibration_inputs")
+    plain <- lapply(stats::setNames(keys, keys), function(k) s[[k, exact = TRUE]])
+    problems <- character(0)
+    s <- .scoring_settings(plain, s$calibration_inputs,
+                           function(...) problems <<- c(problems, paste0(...)),
+                           s[["rating_band", exact = TRUE]],
+                           s[["rating_band_source", exact = TRUE]])
+    .check(!length(problems), paste(problems, collapse = " "))
+  }
+  .check(inherits(time, "POSIXct") && !anyNA(time), "time must be POSIXct step-start times")
+  .check(is.null(quality) || length(quality) == length(time),
+         "quality must give one code a step, or be NULL")
+  .check(length(calibration) == 2L, "calibration must be two date-times or two row numbers")
+  if (length(s$mask_quality) && is.null(quality)) {
+    stop("mask_quality needs a quality column in the flow file, and there is none.",
+         call. = FALSE)
+  }
+  in_calibration <- if (is.numeric(calibration)) {
+    seq_along(time) >= calibration[1] & seq_along(time) <= calibration[2]
+  } else {
+    time >= as.POSIXct(calibration[1], tz = "UTC") &
+      time <= as.POSIXct(calibration[2], tz = "UTC")
+  }
+  periods <- rbind(s$mask_periods, s$calibration_inputs$mask)
+  mask <- calibration_mask(time, periods = periods, quality = quality,
+                           mask_quality = s$mask_quality, within = in_calibration)
+  fc <- s[["rainfall_factor", exact = TRUE]]
+  peak_tolerance <- if (s$peak_tolerance_factor > 0) {
+    list(band = s[["rating_band", exact = TRUE]], factor = s$peak_tolerance_factor,
+         cap = s$peak_tolerance_cap, source = s[["rating_band_source", exact = TRUE]],
+         reason = s$peak_tolerance_reason)
+  }
+  decisions <- list(
+    list(name = "rainfall factor",
+         chosen = if (is.null(fc)) "fixed at 1" else
+           sprintf("searched over %.3f to %.3f", fc[1], fc[2]),
+         reason = s$rainfall_factor_reason, review = s$rainfall_factor_review,
+         setting = "rainfall_factor"),
+    list(name = "peak tolerance",
+         chosen = if (s$peak_tolerance_factor > 0) {
+           sprintf("%g times the rating's band", s$peak_tolerance_factor)
+         } else {
+           "none"
+         },
+         reason = s$peak_tolerance_reason, review = FALSE, setting = "peak_tolerance"),
+    list(name = "mask",
+         chosen = sprintf("%.1f%% of the calibration window left out", 100 * mask$share),
+         reason = if (nrow(mask$masked)) paste(mask$masked$reason, collapse = "; ") else
+           "nothing known to be wrong",
+         review = mask$share > 0.25, setting = "mask_periods, mask_quality"),
+    list(name = "choices", chosen = s$choices,
+         reason = if (identical(s$choices, "auto")) {
+           "every automatic choice taken where the settings leave it unset"
+         } else {
+           "each setting at its own default"
+         },
+         review = FALSE, setting = "choices"))
+  # The rain comparison's warnings, each for a person to look at, with the comparison to rerun.
+  for (w in s$calibration_inputs$warnings) {
+    decisions[[length(decisions) + 1L]] <- list(
+      name = "the rain comparison", chosen = "it warns", reason = w, review = TRUE,
+      setting = "rain_comparison")
+  }
+  list(mask = mask, peak_tolerance = peak_tolerance, decisions = decisions,
+       overrides = if (!is.null(fc)) list(fc = fc))
 }
 
 #' @export

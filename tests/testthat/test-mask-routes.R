@@ -154,3 +154,27 @@ test_that("the stress tests calibrate with the mask", {
                            mask = mask)
   expect_identical(nrow(drift$scores), 4L)
 })
+
+# Guards: scoring_inputs() builds the mask and the decisions, by dates or by rows alike
+test_that("scoring_inputs builds the mask, the tolerance and the decisions", {
+  s <- list(mask_periods = data.frame(from = "2015-10-02 00:00", to = "2015-10-02 05:00",
+                                      reason = "by hand"))
+  time <- seq(as.POSIXct("2015-10-01", tz = "UTC"), by = 3600, length.out = 48)
+  by_rows <- scoring_inputs(s, time, calibration = c(1, 48))
+  by_dates <- scoring_inputs(s, time, calibration = c("2015-10-01", "2015-10-02 23:00"))
+  # Six of the 48 calibration steps masked: 12.5%.
+  expect_identical(which(!by_rows$mask$keep), 25:30)
+  expect_equal(by_rows$mask$share, 6 / 48)
+  expect_equal(by_rows$mask$share, by_dates$mask$share)
+  mask <- Filter(function(d) d$name == "mask", by_rows$decisions)[[1]]
+  expect_identical(mask$chosen, "12.5% of the calibration window left out")
+  # The defaults: forecast use stage, so no tolerance; the factor fixed, so no override.
+  expect_null(by_rows$peak_tolerance)
+  expect_null(by_rows$overrides)
+  # A range given is searched, and a bad key is refused with its reason.
+  expect_identical(scoring_inputs(list(rainfall_factor = c(0.9, 1.1)), time, c(1, 48))$overrides,
+                   list(fc = c(0.9, 1.1)))
+  expect_error(scoring_inputs(list(forecast_use = "maps"), time, c(1, 48)), "forecast_use")
+  s$mask_quality <- "Suspect"
+  expect_error(scoring_inputs(s, time, c(1, 48)), "needs a quality column")
+})

@@ -1,7 +1,7 @@
 # From rain gauges to a calibrated PDM
 
 How the repositories, scripts, settings files and outputs fit together, as they stand at pdmS7
-0.63.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
+0.66.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
 
 ## 1. Who owns what
 
@@ -110,7 +110,7 @@ site's.
 ```mermaid
 flowchart TB
   RUN["calibrate_site.R<br/>(choices: auto or manual)"] --> RV["review_calibration()<br/>review.csv, and the head<br/>of summary.md"]
-  BATCH["calibrate_batch()"] --> RB["review_batch()<br/>every site in one table"]
+  BATCH["calibrate_batch()<br/>basin.yml: the same keys,<br/>rain checked against<br/>its comparison"] --> RB["review_batch()<br/>every site in one table"]
   RV --> P{"anything for review?<br/>rain evidence short, fc at a bound,<br/>parameters at bounds, validation<br/>well below calibration"}
   RB --> P
   P -- "no" --> DONE["accept: sign off<br/>in the calibration log"]
@@ -131,9 +131,11 @@ flowchart TB
 | 0.57.0 | One report; `summary.md` its marked blocks | Merged |
 | 0.58.0 | Calibration mask and peak tolerance | Merged |
 | 0.59.0 | Rainfall factor's range, `choices: auto`, the review list | Merged |
-| 0.60.0 | What each gauge adds: `gauge_influence()`, drop-one-gauge | Built |
-| 0.61.0 | The area that would close the balance's gap | Built |
-| 0.62.0 | Where the flow's quality codes fall: `flow_quality()` | Built |
-| 0.63.0 | The PET checked against the temperature: `pet_check()` | Built |
+| 0.60.0 | What each gauge adds: `gauge_influence()`, drop-one-gauge | Merged |
+| 0.61.0 | The area that would close the balance's gap | Merged |
+| 0.62.0 | Where the flow's quality codes fall: `flow_quality()` | Merged |
+| 0.63.0 | The PET checked against the temperature: `pet_check()` | Merged |
+| 0.64.0 | The mask and tolerance in the Pareto search and the stress tests | Merged |
+| 0.65.0 | The mask in the Bayesian calibration; its autoregression restarts after a gap | Merged |
+| 0.66.0 | The batch scored as a site is: `basin.yml`'s scoring keys, `scoring_inputs()`, and each basin's rain checked against its comparison | Built |
 | later | Refactor phases 2 and 3: sections as functions, then `compare_rain(settings)` | Planned |
-| later | The mask and tolerance in the Pareto and Bayesian calibrations and the stress tests; `choices` in `calibrate_batch()` | Follow-ups |

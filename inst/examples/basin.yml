@@ -1,0 +1,45 @@
+# One basin's settings for calibrate_batch(): put this file in the basin's folder beside
+# forcing.csv and flow.csv. Only area_km2 and calibration are required.
+#
+#   file.copy(system.file("examples", "basin.yml", package = "pdmS7"), "B01/basin.yml")
+#
+# File names are in the basin's folder, or absolute. Times are UTC.
+
+area_km2: 52.3                  # the catchment area, km2
+calibration: ["2015-10-01", "2021-09-30 23:00"]
+validation: ["2021-10-01", "2024-09-30 23:00"]
+# test: ["...", "..."]          # kept back, scored once with calibrate_batch(test = TRUE)
+# catchment: My River
+# gauge: "12345"
+# highest_gauged_m3s: 48        # the highest flow gauged; flows above it are flagged
+# wettest_years: 2              # wettest water years held back for the test
+# thresholds:
+#   - {name: Alert, value: 12, unit: flow}
+# snow: true                    # PACK first, with temperature in forcing.csv
+
+# ---- How the calibration is scored (as in site.yml; leave out to score every flow) -------
+
+# How the forecasts will be used: stage (back through the same rating), hydrodynamic_rated
+# (into a model fitted to rated flow) or hydrodynamic_own (into a model with its own
+# hydraulics, which needs true flow). Only hydrodynamic_own tolerates the peaks, by default.
+forecast_use: stage
+peak_tolerance: auto            # auto, 0, or a factor of the rating's band such as 0.5
+peak_tolerance_cap: 0.5         # the most the tolerance may be, as a share of the flow
+# rating_band: rating_band.csv  # the rating's band, q, lower and upper, if no comparison
+#                               # gives one: needed for a tolerance above 0
+
+# Flow known to be wrong, left out of the scores; never a flow for being high.
+# Each period: {from: "2019-02-03 06:00", to: "2019-02-05", reason: gauge fault}
+mask_periods: []
+mask_quality: []                # codes in a quality column of flow.csv, such as [Suspect]
+
+# The rain comparison: compare_rain.R's output folder. Its mask, rating band and rainfall
+# factor are used, and its warnings go to the review. The basin's rain is still
+# forcing.csv's: give it the series the comparison recommends first, at the same step, or
+# the review says so.
+# rain_comparison: rain_comparison
+
+# The rainfall factor: fixed (at 1), auto (from the comparison) or a range such as [1.0, 1.3].
+# rainfall_factor: fixed
+# auto takes every automatic choice a key above leaves unset; manual, each key's default.
+choices: manual
