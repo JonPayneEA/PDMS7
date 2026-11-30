@@ -644,16 +644,7 @@ h19_series <- NULL
 
 # Onto the record's steps: 15-minute radar summed into longer steps when step_hours is longer,
 # a step counting only when all its quarter hours are present.
-per_step <- 4 * step_hours
-onto_grid <- function(v, time) {
-  # The record step each radar step falls in, by the step's start time.
-  bucket <- floor(as.numeric(time) / (step_hours * 3600))
-  total <- tapply(v, bucket, function(x) if (sum(!is.na(x)) == per_step) sum(x) else NA)
-  out <- rep(NA_real_, length(grid$time))
-  k <- match(floor(as.numeric(grid$time) / (step_hours * 3600)), as.numeric(names(total)))
-  out[!is.na(k)] <- total[k[!is.na(k)]]
-  out
-}
+onto_grid <- function(v, time) pdmS7:::.rain_onto_grid(v, time, grid$time, step_hours)
 
 # The quick way: the catchment average from the team's processed yearly extracts.
 if (!is.null(radar_processed_folder)) {
@@ -677,25 +668,9 @@ if (!is.null(radar_folder)) {
   say("H19 radar")
   # Only the year folders of the record (and their month folders), not other folders beside
   # them; without year folders, the whole folder is searched.
-  span <- as.Date(range(grid$time))
-  year_dirs <- file.path(radar_folder,
-                         seq(as.integer(format(span[1] - 1, "%Y")),
-                             as.integer(format(span[2] + 1, "%Y"))))
-  year_dirs <- year_dirs[dir.exists(year_dirs)]
-  radar_files <- list.files(if (length(year_dirs)) year_dirs else radar_folder,
-                            pattern = radar_pattern,
-                            recursive = TRUE,
-                            full.names = TRUE)
-  if (!length(radar_files)) {
-    stop("No files matching ", radar_pattern, " in ", radar_folder, ".", call. = FALSE)
-  }
-
   # The files of the record's days, by the date at the start of each name, with a day either
   # side; a file whose name holds no date is kept.
-  file_day <- as.Date(substr(basename(radar_files), 1, 8), "%Y%m%d")
-  radar_files <- radar_files[is.na(file_day) | (file_day >= span[1] - 1 &
-                                                  file_day <= span[2] + 1)]
-  if (!length(radar_files)) stop("No H19 files fall within the record.", call. = FALSE)
+  radar_files <- pdmS7:::.rain_radar_files(radar_folder, radar_pattern, grid$time)
 
   # The layouts, from a file a month, bisecting to each change.
   radar_layouts <- h19_layouts(radar_files)
@@ -761,50 +736,15 @@ if (!is.null(radar_folder)) {
     # With the layouts, the reader moves each file's times to the start of their step and puts
     # its values in mm per step, by that file's own layout.
     h <- h19_radar(radar_files, extent, layouts = radar_layouts)
-    in_catchment <- if (have_boundary) catchment_mask(h$grid$x, h$grid$y, boundary)
-
-    # The 3 x 3 cells around each gauge: a gauge and the cell it sits in rarely line up.
-    near <- if (have_positions) {
-      lapply(seq_len(nrow(gauges)), function(k) {
-        i <- which.min(abs(h$grid$x - gauges$x[k]))
-        j <- which.min(abs(h$grid$y - gauges$y[k]))
-        list(i = max(1, i - 1):min(length(h$grid$x), i + 1),
-             j = max(1, j - 1):min(length(h$grid$y), j + 1))
-      })
-    }
-
-    # The cell each gauge sits in, for the conditional merge.
-    gauge_cell <- if (have_positions) {
-      cbind(vapply(gauges$x, function(x) which.min(abs(h$grid$x - x)), integer(1)),
-            vapply(gauges$y, function(y) which.min(abs(h$grid$y - y)), integer(1)))
-    }
-    keep_cells <- have_boundary && have_positions
-    n_inside <- if (keep_cells) sum(in_catchment) else 0
-    cell_values <- if (keep_cells) {
-      matrix(NA_real_, length(h$time), n_inside + nrow(gauge_cell))
-    }
+    # The 3 x 3 cells around each gauge: a gauge and the cell it sits in rarely line up. The
+    # cell each gauge sits in, for the conditional merge. Every radar step: the catchment
+    # average and the radar over each gauge, with the cells kept for the conditional merge. A
+    # step missing more than a tenth of the catchment's cells is missing.
     say("  reading %d steps from %d files", length(h$time), length(radar_files))
-
-    # Every radar step: the catchment average and the radar over each gauge, with the cells
-    # kept for the conditional merge. A step missing more than a tenth of the catchment's cells
-    # is missing.
-    values <- t(vapply(seq_along(h$time), function(s) {
-      r <- h$radar(s)
-      r[r < 0] <- NA
-      if (keep_cells) cell_values[s, ] <<- c(r[in_catchment], r[gauge_cell])
-      catchment <- if (have_boundary) {
-        inside <- r[in_catchment]
-        if (mean(is.na(inside)) > 0.1) NA_real_ else mean(inside, na.rm = TRUE)
-      } else {
-        NA_real_
-      }
-      at_gauges <- if (have_positions) {
-        vapply(near, function(n) mean(r[n$i, n$j], na.rm = TRUE), numeric(1))
-      } else {
-        rep(NA_real_, length(gauge_names))
-      }
-      c(catchment, at_gauges)
-    }, numeric(1 + length(gauge_names))))
+    radar_read <- pdmS7:::.rain_radar_read(h, if (have_boundary) boundary,
+                                           if (have_positions) gauges, gauge_names)
+    values <- radar_read$values
+    keep_cells <- !is.null(radar_read$cells)
 
     # Files the reader could not use: their steps are missing, and they are listed.
     skipped <- h$skipped()
@@ -820,14 +760,7 @@ if (!is.null(radar_folder)) {
     setnames(extract, c("time", "h19", paste0("radar_at_", gauge_names)))
     fwrite(extract[, time := format(time, "%Y-%m-%d %H:%M:%S", tz = "UTC")], cache)
     extract$time <- as.POSIXct(extract$time, tz = "UTC")
-    if (keep_cells) {
-      saveRDS(list(grid = h$grid,
-                   in_catchment = in_catchment,
-                   gauge_cell = gauge_cell,
-                   time = h$time,
-                   values = cell_values),
-              cells_file)
-    }
+    if (keep_cells) saveRDS(radar_read$cells, cells_file)
     writeLines(radar_files, cache_files)
   }
 
@@ -837,15 +770,9 @@ if (!is.null(radar_folder)) {
   if (conditional) {
     merge_file <- file.path(output_folder, "radar_merge.csv")
     merge_key_file <- file.path(output_folder, "radar_merge_key.txt")
-    merge_key <- paste(c(gauge_names,
-                         format(gauges$x, nsmall = 1),
-                         format(gauges$y, nsmall = 1),
-                         format(colSums(G, na.rm = TRUE), digits = 12),
-                         colSums(is.na(G)),
-                         format(multiquadric_c, digits = 12),
-                         format(range(grid$time)),
-                         readLines(cache_files)),
-                       collapse = "|")
+    merge_key <- pdmS7:::.rain_merge_key(gauge_names, gauges, G,
+                                         format(multiquadric_c, digits = 12), grid$time,
+                                         readLines(cache_files))
     reuse <- file.exists(merge_file) && file.exists(merge_key_file) &&
       identical(paste(readLines(merge_key_file), collapse = "|"), merge_key)
     if (reuse) {
@@ -854,31 +781,10 @@ if (!is.null(radar_folder)) {
       merged$time <- as.POSIXct(merged$time, tz = "UTC")
     } else {
       say("  conditional merge of the gauges and the radar")
-      kept <- readRDS(cells_file)
-      n_inside <- sum(kept$in_catchment)
-      gauge_row <- match(as.numeric(kept$time), as.numeric(grid$time))
       # One step's merge: missing without the gauges, or with radar missing over the catchment
       # or at a gauge; 0 when gauges and radar are all dry.
-      merge_step <- function(s) {
-        g <- if (is.na(gauge_row[s])) rep(NA_real_, length(gauge_names)) else G[gauge_row[s], ]
-        inside <- kept$values[s, seq_len(n_inside)]
-        at_gauge <- kept$values[s, n_inside + seq_len(nrow(kept$gauge_cell))]
-        if (all(is.na(g)) || anyNA(inside) || anyNA(at_gauge)) return(NA_real_)
-        if (all(g <= 0, na.rm = TRUE) && all(inside <= 0) && all(at_gauge <= 0)) return(0)
-        # The step's field, back on the radar's grid: the cells kept, the rest unused.
-        r <- matrix(NA_real_, length(kept$grid$x), length(kept$grid$y))
-        r[kept$in_catchment] <- inside
-        r[kept$gauge_cell] <- at_gauge
-        merge_rainfall(located,
-                       matrix(g, nrow = 1),
-                       kept$grid,
-                       kept$in_catchment,
-                       radar = function(t) r,
-                       method = "conditional",
-                       c = multiquadric_c)$rain
-      }
-      merged <- data.table(time = kept$time,
-                           h19_multiquadric = vapply(seq_along(kept$time), merge_step, 0))
+      merged <- pdmS7:::.rain_conditional_merge(readRDS(cells_file), G, grid$time, located,
+                                                multiquadric_c)
       fwrite(merged[, .(time = format(time, "%Y-%m-%d %H:%M:%S", tz = "UTC"),
                         h19_multiquadric)],
              merge_file)
@@ -893,16 +799,10 @@ if (!is.null(radar_folder)) {
   if (want_ked) {
     ked_file <- file.path(output_folder, "radar_ked.csv")
     ked_key_file <- file.path(output_folder, "radar_ked_key.txt")
-    ked_key <- paste(c(gauge_names,
-                       format(gauges$x, nsmall = 1),
-                       format(gauges$y, nsmall = 1),
-                       format(colSums(G, na.rm = TRUE), digits = 12),
-                       colSums(is.na(G)),
-                       format(unlist(rain_variogram[c("nugget", "partial_sill", "range")]),
-                              digits = 12),
-                       format(range(grid$time)),
-                       readLines(cache_files)),
-                     collapse = "|")
+    ked_key <- pdmS7:::.rain_merge_key(
+      gauge_names, gauges, G,
+      format(unlist(rain_variogram[c("nugget", "partial_sill", "range")]), digits = 12),
+      grid$time, readLines(cache_files))
     reuse_ked <- file.exists(ked_file) && file.exists(ked_key_file) &&
       identical(paste(readLines(ked_key_file), collapse = "|"), ked_key)
     if (reuse_ked) {
@@ -911,35 +811,8 @@ if (!is.null(radar_folder)) {
       ked$time <- as.POSIXct(ked$time, tz = "UTC")
     } else {
       say("  kriging of the gauges with the radar as the drift")
-      kept <- readRDS(cells_file)
-      n_inside <- sum(kept$in_catchment)
-      n_cell <- nrow(kept$gauge_cell)
-      gauge_row <- match(as.numeric(kept$time), as.numeric(grid$time))
-      g_at <- G[gauge_row, , drop = FALSE]
       # A step needs the radar in every cell kept; with that, a step with every gauge dry is 0.
-      radar_whole <- !apply(is.na(kept$values), 1, any)
-      wet <- which(radar_whole & rowSums(g_at > 0, na.rm = TRUE) > 0)
-      ked_rain <- ifelse(radar_whole & rowSums(!is.na(g_at)) > 0, 0, NA_real_)
-      ked_se <- ked_rain
-      if (length(wet)) {
-        # The step's radar, back on the radar's grid: the cells kept, the rest unused.
-        radar_drift <- function(t) {
-          r <- matrix(NA_real_, length(kept$grid$x), length(kept$grid$y))
-          r[kept$in_catchment] <- kept$values[wet[t], seq_len(n_inside)]
-          r[kept$gauge_cell] <- kept$values[wet[t], n_inside + seq_len(n_cell)]
-          r
-        }
-        fit_kh <- merge_rainfall(located,
-                                 g_at[wet, , drop = FALSE],
-                                 kept$grid,
-                                 kept$in_catchment,
-                                 method = "ked",
-                                 variogram = rain_variogram,
-                                 drift = radar_drift)
-        ked_rain[wet] <- fit_kh$rain
-        ked_se[wet] <- fit_kh$se
-      }
-      ked <- data.table(time = kept$time, h19_ked = ked_rain, h19_ked_se = ked_se)
+      ked <- pdmS7:::.rain_ked_merge(readRDS(cells_file), G, grid$time, located, rain_variogram)
       fwrite(ked[, .(time = format(time, "%Y-%m-%d %H:%M:%S", tz = "UTC"),
                      h19_ked, h19_ked_se)],
              ked_file)
@@ -974,17 +847,10 @@ if (!is.null(h19_series) && "h19" %in% rain_methods) built$h19 <- h19_series
 # the factor is held within 0.2 to 5, so one day's mismatch cannot wipe out or blow up a storm.
 if ("h19_bias" %in% rain_methods && !is.null(h19_series) && !is.null(radar_at_gauges)) {
   say("H19 with a daily mean-field bias correction")
-  bias_day <- as.Date(grid$time)
-  both <- !is.na(G) & !is.na(radar_at_gauges)
-  gauge_day <- tapply(rowSums(ifelse(both, G, 0)), bias_day, sum)
-  radar_day <- tapply(rowSums(ifelse(both, radar_at_gauges, 0)), bias_day, sum)
-  factor_day <- ifelse(radar_day >= 1, pmin(pmax(gauge_day / radar_day, 0.2), 5), 1)
-  radar_bias <- data.frame(day = names(factor_day),
-                           gauges_mm = round(as.numeric(gauge_day), 2),
-                           radar_mm = round(as.numeric(radar_day), 2),
-                           factor = round(as.numeric(factor_day), 3))
+  bias <- pdmS7:::.rain_bias_corrected(h19_series, G, radar_at_gauges, grid$time)
+  radar_bias <- bias$table
   fwrite(radar_bias, file.path(output_folder, "radar_bias_factors.csv"))
-  built$h19_bias <- h19_series * as.numeric(factor_day[as.character(bias_day)])
+  built$h19_bias <- bias$series
 }
 
 # The radar scaled to the gauges by a fixed factor for each month: the gauges' total over the
@@ -996,28 +862,10 @@ if ("h19_bias" %in% rain_methods && !is.null(h19_series) && !is.null(radar_at_ga
 season_factors <- NULL
 factor_test <- NULL
 if ("h19_season" %in% rain_methods && !is.null(h19_series)) {
-  steps_a_day <- 24 / step_hours
-  day_of <- as.Date(grid$time)
-  daily_total <- function(v) {
-    total <- tapply(v, day_of, function(x) if (sum(!is.na(x)) == steps_a_day) sum(x) else NA)
-    stats::setNames(as.numeric(total), names(total))
-  }
-  day_pairs <- function(gauge_rain, radar_rain) {
-    g <- daily_total(gauge_rain)
-    r <- daily_total(radar_rain)
-    ok <- is.finite(g) & is.finite(r) & g >= 1 & r >= 1
-    data.frame(date = as.Date(names(g)[ok]),
-               month = as.integer(format(as.Date(names(g)[ok]), "%m")),
-               gauge_mm = g[ok],
-               radar_mm = r[ok])
-  }
-  gauge_average <- intersect(c("multiquadric", "thiessen", "idw", "kriging", "equal"),
-                             names(built))[1]
-  factor_pairs <- if (!is.null(radar_at_gauges)) {
-    do.call(rbind, lapply(gauge_names, function(n) day_pairs(G[, n], radar_at_gauges[, n])))
-  } else if (!is.na(gauge_average)) {
-    day_pairs(built[[gauge_average]], h19_series)
-  }
+  pairing <- pdmS7:::.rain_factor_pairs(G, radar_at_gauges, gauge_names, built, h19_series,
+                                        grid$time, step_hours)
+  factor_pairs <- pairing$pairs
+  gauge_average <- pairing$gauge_average
   if (!is.null(factor_pairs) && nrow(factor_pairs)) {
     say("H19 scaled to the gauges month by month")
     season_factors <- radar_season_factors(factor_pairs)
