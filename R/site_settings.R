@@ -14,6 +14,43 @@
 # Dependencies: yaml
 # ============================================================ #
 
+# Every key site.yml takes: the setting's name in R, and where it sits in the file. A key in
+# the file that is not here is refused, so a misspelt key is never silently ignored.
+.site_keys <- list(
+  name = c("site", "name"),
+  gauge = c("site", "gauge"),
+  area_km2 = c("site", "area_km2"),
+  step_hours = c("data", "step_hours"),
+  folder = c("data", "folder"),
+  flow = c("data", "flow"),
+  pet = c("data", "pet"),
+  rain = c("data", "rain"),
+  snow = "snow",
+  temperature = "temperature",
+  calibration = "calibration",
+  validation = "validation",
+  output = "output",
+  stop_after_checks = "stop_after_checks",
+  effort = "effort",
+  rainfall_factor = "rainfall_factor",
+  thresholds = "thresholds",
+  highest_gauged_m3s = "highest_gauged_m3s",
+  pdm_for_pcs_inp = "pdm_for_pcs_inp",
+  previous_project = "previous_project",
+  owner = "owner",
+  steward = "steward",
+  rain_gauges = c("data", "rain_gauges"),
+  rain_error = "rain_error",
+  regional_results = "regional_results",
+  bayes_generations = "bayes_generations",
+  rain_comparison = "rain_comparison",
+  forecast_use = "forecast_use",
+  peak_tolerance = "peak_tolerance",
+  peak_tolerance_cap = "peak_tolerance_cap",
+  mask_quality = "mask_quality",
+  mask_periods = "mask_periods",
+  choices = "choices")
+
 #' Read the settings for calibrating one site
 #'
 #' Reads a settings file like the one in `system.file("examples", "site.yml", package =
@@ -66,48 +103,24 @@ read_site_settings <- function(x) {
   .check(is.list(raw), "The settings file holds no settings")
   # Each setting by its exact name: `$` would partial-match, so a missing data: rain would
   # read as data: rain_gauges.
-  pick <- function(...) {
+  pick <- function(where) {
     v <- raw
-    for (k in c(...)) {
+    for (k in where) {
       if (!is.list(v)) return(NULL)
       v <- v[[k, exact = TRUE]]
     }
     v
   }
-  flat <- list(
-    name = pick("site", "name"),
-    gauge = pick("site", "gauge"),
-    area_km2 = pick("site", "area_km2"),
-    step_hours = pick("data", "step_hours"),
-    folder = pick("data", "folder"),
-    flow = pick("data", "flow"),
-    pet = pick("data", "pet"),
-    rain = pick("data", "rain"),
-    snow = pick("snow"),
-    temperature = pick("temperature"),
-    calibration = pick("calibration"),
-    validation = pick("validation"),
-    output = pick("output"),
-    stop_after_checks = pick("stop_after_checks"),
-    effort = pick("effort"),
-    rainfall_factor = pick("rainfall_factor"),
-    thresholds = pick("thresholds"),
-    highest_gauged_m3s = pick("highest_gauged_m3s"),
-    pdm_for_pcs_inp = pick("pdm_for_pcs_inp"),
-    previous_project = pick("previous_project"),
-    owner = pick("owner"),
-    steward = pick("steward"),
-    rain_gauges = pick("data", "rain_gauges"),
-    rain_error = pick("rain_error"),
-    regional_results = pick("regional_results"),
-    bayes_generations = pick("bayes_generations"),
-    rain_comparison = pick("rain_comparison"),
-    forecast_use = pick("forecast_use"),
-    peak_tolerance = pick("peak_tolerance"),
-    peak_tolerance_cap = pick("peak_tolerance_cap"),
-    mask_quality = pick("mask_quality"),
-    mask_periods = pick("mask_periods"),
-    choices = pick("choices"))
+  unknown <- setdiff(names(raw), vapply(.site_keys, `[`, "", 1L))
+  for (g in c("site", "data")) {
+    inside <- vapply(Filter(function(w) w[1] == g, .site_keys), `[`, "", 2L)
+    extra <- if (is.list(raw[[g, exact = TRUE]])) setdiff(names(raw[[g, exact = TRUE]]), inside)
+    if (length(extra)) unknown <- c(unknown, paste0(g, ": ", extra))
+  }
+  .check(!length(unknown),
+         paste0("Settings calibrate_site.R does not know: ", paste(unknown, collapse = ", "),
+                ". Check the spelling against site.yml."))
+  flat <- lapply(.site_keys, pick)
   path <- normalizePath(x)
   .check_site_settings(flat, path, dirname(path))
 }
@@ -385,14 +398,18 @@ read_site_settings <- function(x) {
   # Read by exact name throughout: `$` would partial-match rainfall_factor to its _reason.
   fc <- s[["rainfall_factor", exact = TRUE]]
   # Settings read again in R: a factor this check resolved from auto, unchanged since, is still
-  # auto, so it keeps its reason and its review; one changed in R counts as given.
+  # auto, so it keeps its reason and its review; one changed in R counts as given. An auto that
+  # came from choices: auto, not from rainfall_factor: auto, goes back to choices, so changing
+  # choices in R changes the factor too.
   if (isTRUE(s[["rainfall_factor_from_auto", exact = TRUE]]) &&
       identical(fc, s[["rainfall_factor_auto_value", exact = TRUE]])) {
-    fc <- "auto"
+    fc <- if (isTRUE(s[["rainfall_factor_by_choices", exact = TRUE]])) NULL else "auto"
   }
+  by_choices <- is.null(fc)
   if (is.null(fc)) fc <- if (identical(s$choices, "auto")) "auto" else "fixed"
   s$rainfall_factor_review <- FALSE
   s$rainfall_factor_from_auto <- identical(fc, "auto")
+  s$rainfall_factor_by_choices <- by_choices && s$rainfall_factor_from_auto
   if (identical(fc, "auto")) {
     decided <- s$calibration_inputs$rainfall_factor
     if (is.null(decided)) {
@@ -405,7 +422,11 @@ read_site_settings <- function(x) {
       fc <- if (is.null(decided$range)) "fixed" else decided$range
     }
   } else if (identical(fc, "fixed") || identical(fc, 1) || identical(fc, 1L)) {
-    s$rainfall_factor_reason <- "fixed at 1 in the settings"
+    s$rainfall_factor_reason <- if (by_choices) {
+      "fixed at 1, the default under choices: manual"
+    } else {
+      "fixed at 1 in the settings"
+    }
   } else {
     s$rainfall_factor_reason <- "a range given in the settings"
   }

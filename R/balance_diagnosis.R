@@ -346,10 +346,12 @@ fc_range <- function(diagnosis) {
       "no complete year, so the balance was not judged: fixed at 1"
     }, FALSE))
   }
+  # The gap with its article, as the reasons read it out: "an excess", "a deficit".
+  gap <- if (identical(g$kind, "excess")) "an excess" else "a deficit"
   if (!rain %in% c("likely", "possible")) {
     return(out(NULL, "fixed", sprintf(paste(
-      "the balance shows a %s but the rain is %s as its cause: fixed at 1, as a searched",
-      "factor would hide the fault that is there"), g$kind, rain), TRUE))
+      "the balance shows %s but the rain is %s as its cause: fixed at 1, as a searched",
+      "factor would hide the fault that is there"), gap, rain), TRUE))
   }
   widen <- function(r) c(min(r[1], 1), max(r[2], 1))
   rain_r <- unname(bounds[c("rain_low", "rain_high")])
@@ -361,14 +363,14 @@ fc_range <- function(diagnosis) {
   hi <- min(rain_r[2], water_r[2], na.rm = TRUE)
   if (!anyNA(water_r) && lo <= hi) {
     return(out(widen(c(lo, hi)), "searched", sprintf(paste(
-      "the balance shows a %s and the rain is %s as its cause: searched where the balance",
+      "the balance shows %s and the rain is %s as its cause: searched where the balance",
       "(%.3f to %.3f) and the rain evidence (%.3f to %.3f) agree, widened to include 1"),
-      g$kind, rain, water_r[1], water_r[2], rain_r[1], rain_r[2]), FALSE))
+      gap, rain, water_r[1], water_r[2], rain_r[1], rain_r[2]), FALSE))
   }
   out(widen(rain_r), "searched, rain evidence only", sprintf(paste(
-    "the balance shows a %s and the rain is %s as its cause, but the rain evidence (%.3f to",
+    "the balance shows %s and the rain is %s as its cause, but the rain evidence (%.3f to",
     "%.3f) cannot close it (the balance asks %s): searched over the rain's range, widened to",
-    "include 1, and the rest of the gap left to another suspect"), g$kind, rain, rain_r[1],
+    "include 1, and the rest of the gap left to another suspect"), gap, rain, rain_r[1],
     rain_r[2], if (anyNA(water_r)) "for more than Fu's curve reaches" else
       sprintf("%.3f to %.3f", water_r[1], water_r[2])), TRUE)
 }
