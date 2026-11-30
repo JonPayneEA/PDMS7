@@ -149,3 +149,57 @@ test_that("the variogram's note", {
   v$empirical$distance <- c(2000, 6000)
   expect_match(.rain_variogram_note(v), "No pair is closer than 2.0 km")
 })
+
+# Guards: an average rebuilt without each gauge, its weights renormalised over the rest
+test_that("what each gauge adds", {
+  n <- 48
+  # Three gauges, g1 reading 2 mm a step and the others 1, equally weighted: the full average
+  # is 4 / 3. Without g1 it is 1; without g2 or g3, (2 + 1) / 2 = 1.5. Against a flow of 0.5
+  # mm a step the runoff ratios are 0.375 full, 0.5 without g1 and 1 / 3 without g2: g1 adds
+  # 0.125 to the ratio by its absence, g2 takes 0.0417 away.
+  rains <- list(g1 = rep(2, n), g2 = rep(1, n), g3 = rep(1, n), equal = rep(4 / 3, n))
+  weights <- list(equal = c(g1 = 1 / 3, g2 = 1 / 3, g3 = 1 / 3))
+  flow <- rep(0.5 * 10 / 3.6, n)
+  floods <- data.frame(rain_start = 1, rain_end = n, quickflow_mm = 1)
+  r <- .rain_influence(rains, c("g1", "g2", "g3"), weights, recommended = c("equal", "h19"),
+                       ranked = c("equal", "h19"), built_names = "equal", flow = flow,
+                       floods = floods, median_rain = 64, step_hours = 1, area_km2 = 10,
+                       missed_share = 0.25, missed_min_mm = 2)
+  i <- r$influence
+  expect_identical(i$gauge, c("g1", "g2", "g3"))
+  expect_equal(i$d_runoff_ratio, c(0.125, 1 / 3 - 0.375, 1 / 3 - 0.375))
+  # The radar merge is not rebuilt.
+  expect_identical(r$skipped, "h19")
+  expect_null(r$note)
+  # Nothing rebuildable among the averages built: the note, and no table.
+  none <- .rain_influence(rains, c("g1", "g2", "g3"), list(), "h19", "h19", character(0), flow,
+                          floods, 64, 1, 10, 0.25, 2)
+  expect_null(none$influence)
+  expect_match(none$note, "No average could be rebuilt")
+})
+
+# Guards: the raw radar's daily pairs, events and missing share, handed to radar_by_season()
+test_that("the radar by season's inputs", {
+  time <- seq(as.POSIXct("2020-01-01", tz = "UTC"), by = 3600, length.out = 48)
+  # The best gauge average 10 mm a day, the radar 12; the radar missing 6 of the 48 steps the
+  # average has, so the second day is incomplete and drops out, and the missing share is
+  # 6 / 48 = 0.125. One event, peaking in January: winter.
+  h19 <- rep(12 / 24, 48)
+  h19[43:48] <- NA
+  rains <- list(thiessen = rep(10 / 24, 48), h19 = h19)
+  floods <- data.frame(peak_row = 10)
+  seen <- NULL
+  local_mocked_bindings(radar_by_season = function(pairs, events, missing_share) {
+    seen <<- list(pairs = pairs, events = events, missing_share = missing_share)
+    "verdict"
+  })
+  out <- .rain_radar_season(rains, "thiessen", NULL, time, 1, floods,
+                            event_rain = cbind(5, 6))
+  expect_identical(out, "verdict")
+  expect_equal(unname(seen$pairs$gauge_mm), 10)
+  expect_equal(unname(seen$pairs$radar_mm), 12)
+  expect_identical(seen$pairs$month, 1L)
+  expect_identical(seen$events$season, "winter")
+  expect_equal(c(seen$events$reference_mm, seen$events$radar_mm), c(5, 6))
+  expect_equal(seen$missing_share, 0.125)
+})

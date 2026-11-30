@@ -2344,85 +2344,27 @@ influence_seconds <- NA_real_
 influence_note <- NULL
 if (isTRUE(drop_one_gauge) && length(gauge_names) >= 2) {
   started_influence <- Sys.time()
-  # The gauges as compared, cut to the stretch every series covers.
-  gauge_rain <- as.matrix(as.data.frame(rains[gauge_names], check.names = FALSE))
-  rebuild_without <- function(method, g) {
-    rest <- setdiff(gauge_names, g)
-    if (method %in% names(weights)) {
-      w <- weights[[method]]
-      w <- w[setdiff(names(w), g)]
-      w <- w[w > 0]
-      if (!length(w)) return(NULL)
-      if (method %in% c("equal", "equal_all")) w[] <- 1 / length(w)
-      full_w <- stats::setNames(rep(0, length(gauge_names)), gauge_names)
-      full_w[names(w)] <- w
-      reporting <- !is.na(gauge_rain)
-      share <- as.numeric(reporting %*% full_w)
-      out <- as.numeric(ifelse(reporting, gauge_rain, 0) %*% full_w) / share
-      out[share <= 0] <- NA
-      return(out)
-    }
-    if (method %in% c("idw", "multiquadric", "kriging") && exists("located")) {
-      # Kriging and the multiquadric's leave-one-out shape need three gauges or more.
-      if (method %in% c("kriging", "multiquadric") && length(rest) < 3) return(NULL)
-      if (method == "kriging" && !exists("rain_variogram")) return(NULL)
-      sub <- gauge_rain[, rest, drop = FALSE]
-      wet <- which(rowSums(sub > 0, na.rm = TRUE) > 0)
-      out <- ifelse(rowSums(!is.na(sub)) > 0, 0, NA_real_)
-      fit <- merge_rainfall(located[located$id %in% rest, ], sub[wet, , drop = FALSE],
-                            cell_grid, mask, method = method,
-                            variogram = if (method == "kriging") rain_variogram)
-      out[wet] <- fit$rain
-      return(out)
-    }
-    NULL
-  }
-  # The gauges each average rests on: the weighted ones' own, every gauge for a surface.
-  gauges_of <- function(method) {
-    if (method %in% names(weights)) names(weights[[method]])[weights[[method]] > 0] else
-      gauge_names
-  }
-  # Kriging and the multiquadric need three gauges left once one is dropped.
-  rebuildable <- c(names(weights), "idw",
-                   if (length(gauge_names) >= 4) c("multiquadric", "kriging"))
-  targets <- intersect(recommended$series, rebuildable)
-  influence_skipped <- setdiff(recommended$series, rebuildable)
-  # With only radar merges recommended, the best-ranked gauge-only average stands in: the
-  # radar merges rest on the gauges too, and a faulty gauge is likeliest to show there.
-  if (!length(targets)) {
-    targets <- utils::head(intersect(ranking$rain, intersect(rebuildable, names(built))), 1)
-  }
-  say("What each gauge adds: %s", if (length(targets)) toString(targets) else "nothing to rebuild")
-  influence <- do.call(rbind, lapply(targets, function(m) {
-    gs <- gauges_of(m)
-    if (length(gs) < 2) return(NULL)
-    # A rebuild that fails is left out, not allowed to stop the comparison.
-    without <- lapply(stats::setNames(gs, gs), function(g) {
-      tryCatch(rebuild_without(m, g), error = function(e) {
-        say("  %s without %s not rebuilt: %s", m, g, conditionMessage(e))
-        NULL
-      })
-    })
-    without <- Filter(Negate(is.null), without)
-    if (!length(without)) return(NULL)
-    r <- gauge_influence(c(list(full = rains[[m]]), without), flow, floods, flood_median_rain,
-                         dt = step_hours, area_km2 = area_km2, missed_share = missed_share,
-                         missed_min_mm = missed_min_mm)
-    cbind(data.frame(average = m), r)
-  }))
+  # The gauges as compared, cut to the stretch every series covers. A weighted average is
+  # rebuilt from its weights renormalised over the gauges left; kriging and the multiquadric's
+  # leave-one-out shape need three gauges or more, so four before one is dropped. With only
+  # radar merges recommended, the best-ranked gauge-only average stands in: the radar merges
+  # rest on the gauges too, and a faulty gauge is likeliest to show there. A rebuild that fails
+  # is left out, not allowed to stop the comparison.
+  dropped <- pdmS7:::.rain_influence(
+    rains, gauge_names, weights, recommended$series, ranking$rain, names(built), flow, floods,
+    flood_median_rain, step_hours, area_km2, missed_share, missed_min_mm,
+    located = if (exists("located")) located,
+    cell_grid = if (exists("located")) cell_grid, mask = if (exists("located")) mask,
+    variogram = if (exists("rain_variogram")) rain_variogram,
+    boundary = if (have_positions) boundary, gauges = if (have_positions) gauges, say = say)
+  influence <- dropped$influence
+  influence_skipped <- dropped$skipped
   influence_seconds <- as.numeric(difftime(Sys.time(), started_influence, units = "secs"))
-  if (is.null(influence) || !nrow(influence)) {
-    influence_note <- paste("No average could be rebuilt without a gauge: the radar merges are",
-                            "not rebuilt, and the multiquadric and kriging need four gauges or",
-                            "more, so three remain once one is dropped.")
+  if (!is.null(dropped$note)) {
+    influence_note <- dropped$note
     say("  %s", influence_note)
   }
   if (!is.null(influence) && nrow(influence)) {
-    if (!is.null(boundary) && have_positions) {
-      influence$km_outside <- round(distance_to_boundary(
-        gauges$x[match(influence$gauge, gauge_names)],
-        gauges$y[match(influence$gauge, gauge_names)], boundary) / 1000, 1)
-    }
     fwrite(influence, file.path(output_folder, "drop_one_gauge.csv"))
     say("  %s, in %.0f s", paste(sprintf("%s %s %s", influence$gauge, influence$verdict,
                                          influence$average), collapse = "; "),
@@ -2471,32 +2413,9 @@ radar_names <- c("h19", "h19_bias", "h19_season", "multiquadric_h19", "ked_h19")
 season_reference <- setdiff(averages_ranked, radar_names)[1]
 if ("h19" %in% names_r && !is.na(season_reference)) {
   say("Radar by season")
-  steps_a_day <- 24 / step_hours
-  day_of <- as.Date(grid$time)
-  daily_total <- function(v) {
-    total <- tapply(v, day_of, function(x) if (sum(!is.na(x)) == steps_a_day) sum(x) else NA)
-    stats::setNames(as.numeric(total), names(total))
-  }
-  season_pairs <- if (radar_done) {
-    pairs_rg[, c("month", "gauge_mm", "radar_mm")]
-  } else {
-    g_day <- daily_total(rains[[season_reference]])
-    r_day <- daily_total(rains[["h19"]])
-    both <- is.finite(g_day) & is.finite(r_day) & g_day >= 1 & r_day >= 1
-    data.frame(month = as.integer(format(as.Date(names(g_day)[both]), "%m")),
-               gauge_mm = g_day[both],
-               radar_mm = r_day[both])
-  }
-  peak_month <- as.integer(format(grid$time[floods$peak_row], "%m", tz = "UTC"))
-  season_events <- data.frame(season = ifelse(peak_month %in% 4:9, "summer", "winter"),
-                              radar_mm = event_rain[, match("h19", names_r)],
-                              reference_mm = event_rain[, match(season_reference, names_r)])
-  # The radar's missing steps, where the reference has a value.
-  has_reference <- is.finite(rains[[season_reference]])
-  radar_missing <- mean(!is.finite(rains[["h19"]][has_reference]))
-  radar_season <- radar_by_season(season_pairs,
-                                  events = season_events,
-                                  missing_share = radar_missing)
+  radar_season <- pdmS7:::.rain_radar_season(rains, season_reference,
+                                             if (radar_done) pairs_rg, grid$time, step_hours,
+                                             floods, event_rain)
   fwrite(radar_season$seasons, file.path(output_folder, "radar_by_season.csv"))
   fwrite(radar_season$monthly, file.path(output_folder, "radar_by_month.csv"))
   say("  radar: %s", radar_season$verdict)
