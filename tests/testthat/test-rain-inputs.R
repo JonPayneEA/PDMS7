@@ -146,3 +146,26 @@ test_that("the files onto one time step", {
   expect_error(.rain_on_one_step(c(g3 = "g3.csv"), "g3", folder, "flow.csv", "pet.csv",
                                  "2020-01-01", "2020-01-04", 1), "Cannot find")
 })
+
+# Guards: each gauge's factor onto the long-term average, relative and absolute
+test_that("the gauges corrected to the long-term average", {
+  time <- as.POSIXct("2010-01-01", tz = "UTC") + 3600 * (0:(8766 - 1))
+  # A year of hours: g1 1 mm an hour is 8766 mm a year against a cell of 10000, a factor of
+  # 10000 / 8766 = 1.1408; g2 0.5 mm an hour, 4383 mm, against 4383: 1. g3 has half the
+  # record, under 70%: left at 1, with a warning.
+  g3 <- rep(1, 8766)
+  g3[1:4383] <- NA
+  raw <- list(g1 = data.frame(time = time, value = 1), g2 = data.frame(time = time, value = 0.5),
+              g3 = data.frame(time = time, value = g3))
+  lta <- c(g1 = 10000, g2 = 4383, g3 = 9000)
+  expect_warning(a <- .rain_lta_corrections(raw, names(raw), lta, "2010-01-01",
+                                            time[8766] + 3600, "absolute"),
+                 "Under 70% of the correction record for g3")
+  expect_equal(a$factor, c(round(10000 / 8766, 3), 1, 1))
+  expect_equal(a$coverage, c(1, 1, 0.5))
+  # Relative: each over the median of 1.1408 and 1, which is 1.0704.
+  r <- suppressWarnings(.rain_lta_corrections(raw, names(raw), lta, "2010-01-01",
+                                              time[8766] + 3600, "relative"))
+  m <- stats::median(c(10000 / 8766, 1))
+  expect_equal(r$factor, c(round(10000 / 8766 / m, 3), round(1 / m, 3), 1))
+})

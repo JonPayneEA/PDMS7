@@ -453,58 +453,21 @@ if (!is.null(lta_rain_file)) {
   if (!file.exists(here(lta_rain_file))) {
     stop("Cannot find ", here(lta_rain_file), ".", call. = FALSE)
   }
-  # Only the cells around the catchment and the gauges, with a 3 km margin.
-  lta <- read_lta_grid(here(lta_rain_file),
-                       extent = c(range(c(boundary$x, gauges$x)) + c(-3000, 3000),
-                                  range(c(boundary$y, gauges$y)) + c(-3000, 3000)))
-  # Each gauge's long-term average: the value of the grid cell it sits in.
-  lta_gauges <- stats::setNames(lta_at(lta, gauges$x, gauges$y), gauge_names)
-  if (anyNA(lta_gauges)) {
-    stop("The long-term average grid has no value at ",
-         toString(gauge_names[is.na(lta_gauges)]),
-         ".",
-         call. = FALSE)
-  }
+  # Only the cells around the catchment and the gauges, with a 3 km margin. Each gauge's
+  # long-term average: the value of the grid cell it sits in.
+  lta_read <- pdmS7:::.rain_lta_gauges(here(lta_rain_file), boundary, gauges, gauge_names)
+  lta <- lta_read$lta
+  lta_gauges <- lta_read$lta_gauges
 }
 
 if (!identical(lta_correction, "none")) {
   # Each gauge's average year over the long record: its rain over the steps it has, scaled to
   # a year by the share of the record those steps cover. Under 70% of the record is too little
   # to trust: that gauge is left as measured.
-  c_from <- as.POSIXct(correction_from, tz = "UTC")
-  c_to <- as.POSIXct(correction_to, tz = "UTC")
-  corrections <- do.call(rbind, lapply(gauge_names, function(n) {
-    # The gauge's whole file, read above, not only the period compared.
-    d <- raw[[n]]
-    k <- d$time >= c_from & d$time < c_to & is.finite(d$value)
-    step_h <- stats::median(as.numeric(diff(d$time), units = "hours"))
-    cover <- sum(k) * step_h / as.numeric(difftime(c_to, c_from, units = "hours"))
-    # 8766 hours: a year of 365.25 days.
-    mean_year <- if (cover > 0) sum(d$value[k]) / (sum(k) * step_h / 8766) else NA_real_
-    data.frame(gauge = n,
-               record_years = round(sum(k) * step_h / 8766, 1),
-               coverage = round(cover, 3),
-               mm_per_year = round(mean_year, 1),
-               lta_mm_per_year = round(lta_gauges[[n]], 1),
-               raw_factor = if (cover >= 0.7) lta_gauges[[n]] / mean_year else NA_real_)
-  }))
-  short <- corrections$gauge[is.na(corrections$raw_factor)]
-  if (length(short)) {
-    warning("Under 70% of the correction record for ",
-            toString(short),
-            ": left as measured.",
-            call. = FALSE)
-  }
-
-  # Relative: divided by the median factor, so the network keeps its level. Absolute: as is.
-  corrections$factor <- if (identical(lta_correction, "relative")) {
-    corrections$raw_factor / stats::median(corrections$raw_factor, na.rm = TRUE)
-  } else {
-    corrections$raw_factor
-  }
-  corrections$factor[is.na(corrections$factor)] <- 1
-  corrections$raw_factor <- round(corrections$raw_factor, 3)
-  corrections$factor <- round(corrections$factor, 3)
+  # The gauge's whole file, read above, not only the period compared. Relative: divided by the
+  # median factor, so the network keeps its level. Absolute: as is.
+  corrections <- pdmS7:::.rain_lta_corrections(raw, gauge_names, lta_gauges, correction_from,
+                                               correction_to, lta_correction)
   fwrite(corrections, file.path(output_folder, "lta_corrections.csv"))
   say("Gauges corrected to the long-term average (%s): %s",
       lta_correction,

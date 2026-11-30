@@ -236,3 +236,56 @@
   if (is.null(dim(G))) G <- matrix(G, ncol = 1, dimnames = list(NULL, gauge_names))
   list(raw = raw, grid = grid, flow = flow, pe = pe, G = G)
 }
+
+# The long-term average grid around the catchment and the gauges (a 3 km margin), and each
+# gauge's value: the cell it sits in. Stops if a gauge falls where the grid has no value.
+.rain_lta_gauges <- function(path, boundary, gauges, gauge_names) {
+  lta <- read_lta_grid(path, extent = c(range(c(boundary$x, gauges$x)) + c(-3000, 3000),
+                                        range(c(boundary$y, gauges$y)) + c(-3000, 3000)))
+  lta_gauges <- stats::setNames(lta_at(lta, gauges$x, gauges$y), gauge_names)
+  if (anyNA(lta_gauges)) {
+    stop("The long-term average grid has no value at ",
+         toString(gauge_names[is.na(lta_gauges)]), ".", call. = FALSE)
+  }
+  list(lta = lta, lta_gauges = lta_gauges)
+}
+
+# Each gauge's factor onto the long-term average: its average year over the long record,
+# `correction_from` to `correction_to` (its rain over the steps it has, scaled to a year by the
+# share of the record they cover), against its cell's long-term average. Under 70% of the
+# record is too little to trust: that gauge keeps a factor of 1, with a warning. "relative"
+# divides each factor by their median, so the network keeps its level; "absolute" leaves them.
+# `raw` holds each gauge's whole file (time, value), by name.
+.rain_lta_corrections <- function(raw, gauge_names, lta_gauges, correction_from, correction_to,
+                                  lta_correction) {
+  c_from <- as.POSIXct(correction_from, tz = "UTC")
+  c_to <- as.POSIXct(correction_to, tz = "UTC")
+  corrections <- do.call(rbind, lapply(gauge_names, function(n) {
+    d <- raw[[n]]
+    k <- d$time >= c_from & d$time < c_to & is.finite(d$value)
+    step_h <- stats::median(as.numeric(diff(d$time), units = "hours"))
+    cover <- sum(k) * step_h / as.numeric(difftime(c_to, c_from, units = "hours"))
+    # 8766 hours: a year of 365.25 days.
+    mean_year <- if (cover > 0) sum(d$value[k]) / (sum(k) * step_h / 8766) else NA_real_
+    data.frame(gauge = n,
+               record_years = round(sum(k) * step_h / 8766, 1),
+               coverage = round(cover, 3),
+               mm_per_year = round(mean_year, 1),
+               lta_mm_per_year = round(lta_gauges[[n]], 1),
+               raw_factor = if (cover >= 0.7) lta_gauges[[n]] / mean_year else NA_real_)
+  }))
+  short <- corrections$gauge[is.na(corrections$raw_factor)]
+  if (length(short)) {
+    warning("Under 70% of the correction record for ", toString(short), ": left as measured.",
+            call. = FALSE)
+  }
+  corrections$factor <- if (identical(lta_correction, "relative")) {
+    corrections$raw_factor / stats::median(corrections$raw_factor, na.rm = TRUE)
+  } else {
+    corrections$raw_factor
+  }
+  corrections$factor[is.na(corrections$factor)] <- 1
+  corrections$raw_factor <- round(corrections$raw_factor, 3)
+  corrections$factor <- round(corrections$factor, 3)
+  corrections
+}
