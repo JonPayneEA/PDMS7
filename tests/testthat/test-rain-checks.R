@@ -1,0 +1,151 @@
+# ============================================================ #
+# Tool:         test_rain_checks
+# Description:  The rain comparison's checks of each series: balance, years, double-mass,
+#               events, kriging error, weights, radar against gauges and clocks, on
+#               hand-built series whose answers are worked by hand
+# Flode Module: standalone; target reach.forcing
+# Author:       pdmS7 contributors
+# Created:      2026-11-30
+# Tier:         1
+# Inputs:       Hand-built series
+# Outputs:      testthat expectations
+# Dependencies: testthat
+# ============================================================ #
+
+# Guards: the balance's whole-record figures and the distance beyond its limits
+test_that("the water balance of each series", {
+  n <- 24 * 365 * 2
+  time <- seq(as.POSIXct("2019-01-01", tz = "UTC"), by = 3600, length.out = n)
+  # 0.5 mm an hour over 10 km2 is 0.5e-3 x 10e6 / 3600 = 1.3889 m3/s.
+  flow <- rep(0.5e-3 * 10e6 / 3600, n)
+  rains <- list(a = rep(1, n), b = rep(2, n))
+  w <- .rain_balance(rains, flow, rep(0.5, n), time, rep(TRUE, n), area_km2 = 10,
+                     step_hours = 1, year_start_month = 1)
+  b <- w$balance
+  # a: 1 mm an hour is 8766 mm a year; runoff ratio 0.5 / 1; loss 0.5 against PET 0.5, so 1.
+  # b: runoff ratio 0.25; loss 1.5 against 0.5, so 3, which is 2 beyond the limit.
+  expect_identical(b$rain, c("a", "b"))
+  expect_equal(b$rain_mm_per_year, c(8766, 17532))
+  expect_equal(b$runoff_ratio, c(0.5, 0.25))
+  expect_equal(b$loss_over_pet, c(1, 3))
+  expect_equal(b$balance_problem, c(0, 2))
+  lta <- .rain_lta_check(b, gauge_names = "a", lta_gauges = 8000, lta_catchment = 20000)
+  # a, a gauge, against its own cell's 8000; b against the catchment's 20000.
+  expect_equal(lta$ratio, c(round(8766 / 8000, 3), round(17532 / 20000, 3)))
+})
+
+# Guards: each series' years against the median, the swing and where it falls
+test_that("the years against each other", {
+  years <- function(r) list(years = data.frame(period = c("2019", "2020", "2021"),
+                                               flags = "", rain_mm = r))
+  balances <- list(a = years(c(100, 110, 90)), b = years(c(100, 100, 100)),
+                   c = years(c(100, 90, 110)))
+  y <- .rain_year_departure(balances)
+  # The median each year is 100: a departs 0, +10 and -10, a swing of 20; b none.
+  expect_equal(unname(y$departure[, "a"]), c(0, 10, -10))
+  expect_equal(y$swing, c(a = 20, b = 0, c = 20))
+  expect_identical(y$swing_where$a, "2019 +0%, 2020 +10%, 2021 -10%")
+  # With one complete year only, nothing swings.
+  balances$a$years$flags <- c("incomplete", "incomplete", "")
+  expect_equal(unname(.rain_year_departure(balances)$swing), c(0, 0, 0))
+})
+
+# Guards: the double-mass bend against the median series
+test_that("the double-mass bend", {
+  # The median each step is 1, so the reference's share runs 0.25, 0.5, 0.75, 1. c's runs 0.5,
+  # 1, 1, 1: 0.5 ahead at the second step, a bend of 50%. a and b follow the median exactly.
+  d <- .rain_double_mass(list(a = c(1, 1, 1, 1), b = c(1, 1, 1, 1), c = c(2, 2, 0, 0)),
+                         rep(TRUE, 4))
+  expect_equal(d$bend_pct, c(a = 0, b = 0, c = 50))
+  expect_equal(d$cumulative$c$rain, c(0.5, 1, 1, 1))
+})
+
+# Guards: the events each series missed, scaled to the median total
+test_that("the events missed", {
+  floods <- data.frame(rain_start = c(1, 3), rain_end = c(2, 4), quickflow_mm = 1,
+                       peak_flow = c(5, 3))
+  rains <- list(a = c(5, 5, 5, 5), b = c(5, 5, 0, 0), c = c(4, 4, 4, 4))
+  time <- as.POSIXct("2020-01-01", tz = "UTC") + 3600 * (0:3)
+  s <- .rain_event_scores(rains, floods, time, rep(TRUE, 4),
+                          data.frame(rain = c(2, 2)), missed_share = 0.25, missed_min_mm = 2)
+  # Event rain: a 10 and 10, b 10 and 0, c 8 and 8; the medians 10 and 8. Totals 20, 10 and
+  # 16, median 16: scales 0.8, 1.6 and 1. Scaled, b gives 0 for the second event, under its
+  # quick flow of 1: missed. Every other scaled total is at least 8.
+  expect_equal(unname(s$event_rain[, "b"]), c(10, 0))
+  expect_equal(s$median_rain, c(10, 8))
+  expect_equal(unname(s$rain_scale), c(0.8, 1.6, 1))
+  expect_equal(unname(s$missed_pct), c(0, 50, 0))
+  expect_identical(s$missed_floods$missed_by, "b")
+  expect_identical(s$table$missed_events, c(0L, 1L, 0L))
+  # The ratios of the events each series was scored on: b's second is quick flow over no rain,
+  # left out.
+  expect_true(is.na(s$seen[2, "b"]))
+})
+
+# Guards: the kriging error over an event, independent and shared
+test_that("the kriging averages' error over each event", {
+  floods <- data.frame(rain_start = 1, rain_end = 4)
+  # Rain 1 a step and a standard error of 0.1 a step, over four steps: independent,
+  # sqrt(4 x 0.01) / 4 = 0.05; shared, 0.4 / 4 = 0.1.
+  k <- .rain_kriging_error(list(kriging = rep(0.1, 4)), list(kriging = rep(1, 4)), floods)
+  expect_equal(c(k$error_independent, k$error_shared), c(0.05, 0.1))
+  expect_null(.rain_kriging_error(list(), list(), floods))
+})
+
+# Guards: the weights recovered, the effective number of gauges and the single-gauge error
+test_that("the weights and the error they pass on", {
+  set.seed(5)
+  g1 <- stats::rexp(200)
+  g2 <- stats::rexp(200)
+  rains <- list(g1 = g1, g2 = g2, avg = 0.25 * g1 + 0.75 * g2)
+  # Three events: the gauges agree on the first, and differ by 4 either way on the others, so
+  # the relative differences are 0, 0.4 and -0.4, their spread 0.4 and the single-gauge error
+  # 100 x 0.4 / sqrt(2) = 28.3%.
+  event_rain <- cbind(c(10, 12, 8), c(10, 8, 12), c(10, 9, 11))
+  floods <- data.frame(rain_start = c(1, 50, 100), rain_end = c(10, 60, 110),
+                       peak_flow = c(3, 2, 1))
+  w <- .rain_weights(rains, c("g1", "g2"), list(), event_rain, floods, "given")
+  expect_identical(w$averages, "avg")
+  expect_equal(unname(w$weight_sets$avg), c(0.25, 0.75))
+  expect_equal(w$sigma, 28.3)
+  # The sum of squares 0.0625 + 0.5625 = 0.625: 1.6 effective gauges, an error factor of
+  # sqrt(0.625) = 0.79, and a rain error of 0.283 x 0.7906 = 0.224.
+  t <- w$table
+  expect_equal(c(t$sum_of_squares, t$effective_gauges, t$error_factor), c(0.625, 1.6, 0.79))
+  expect_equal(t$suggested_rain_error, 0.224)
+  expect_match(t$source, "estimated, R2 1.000")
+  expect_error(.rain_weights(rains, c("g1", "nope"), list(), event_rain, floods, ""),
+               "not in rain_files")
+})
+
+# Guards: the radar against each gauge, by day and by season
+test_that("the radar against the gauges", {
+  time <- seq(as.POSIXct("2020-01-01", tz = "UTC"), by = 3600, length.out = 48)
+  # Two January days: the gauge 10 mm a day, the radar 12. A third, partial day would be
+  # left out; here there is none.
+  G <- matrix(10 / 24, 48, 1, dimnames = list(NULL, "g1"))
+  radar <- matrix(12 / 24, 48, 1, dimnames = list(NULL, "g1"))
+  r <- .rain_radar_vs_gauges(G, radar, "g1", time, step_hours = 1)
+  expect_identical(nrow(r$pairs), 2L)
+  expect_equal(r$pairs$ratio, c(1.2, 1.2))
+  expect_identical(r$pairs$season, c("Winter", "Winter"))
+  expect_equal(c(r$table$ratio_all, r$table$ratio_winter), c(1.2, 1.2))
+  expect_true(is.na(r$table$ratio_summer))
+  # Under 1 mm a day in both: nothing to compare.
+  expect_null(.rain_radar_vs_gauges(G / 100, radar, "g1", time, 1)$table)
+  # Two gauges and no radar: no reference for the clocks.
+  expect_null(.rain_clocks(time, cbind(G, g2 = G[, 1]), c("g1", "g2")))
+})
+
+# Guards: when a variogram's fit runs past its pairs
+test_that("the variogram's note", {
+  v <- list(range = 5000, empirical = data.frame(distance = c(1000, 3000),
+                                                 semivariance = c(0.1, 0.2)))
+  # The range, 5 km, beyond the farthest pair, 3 km; the nearest pair, 1 km, within a third of
+  # the range (1.7 km), so the nugget rests on data.
+  note <- .rain_variogram_note(v)
+  expect_length(note, 1)
+  expect_match(note, "range \\(5.0 km\\) lies beyond the farthest pair of gauges \\(3.0 km\\)")
+  v$empirical$distance <- c(2000, 6000)
+  expect_match(.rain_variogram_note(v), "No pair is closer than 2.0 km")
+})

@@ -1492,15 +1492,9 @@ missing_pct <- vapply(rains, function(r) 100 * mean(!is.finite(r)), numeric(1))
 say("Water balance")
 # Gaps are set to zero only for the balance, on the common steps; elsewhere the flow is set
 # missing, so no series gains or loses rain from another's gaps.
-balance_of <- function(r) {
-  rr <- ifelse(common, r, 0)
-  q <- ifelse(common, flow, NA_real_)
-  water_balance(data.frame(time = grid$time, rain = rr, pet = pe),
-                q,
-                area_km2,
-                water_year_start = year_start_month)
-}
-balances <- lapply(rains, balance_of)
+water <- pdmS7:::.rain_balance(rains, flow, pe, grid$time, common, area_km2, step_hours,
+                               year_start_month)
+balances <- water$balances
 # The years' name in the plots' titles.
 year_word <- if (year_start_month == 1) {
   "calendar year"
@@ -1510,35 +1504,18 @@ year_word <- if (year_start_month == 1) {
   sprintf("year from %s", month.name[year_start_month])
 }
 
-# The whole record's figures for each series; the rain per year over the common steps.
-balance <- data.frame(
-  rain = names_r,
-  rain_mm_per_year = round(vapply(balances, function(b) b$record$rain_mm, 0) /
-                             (sum(common) * step_hours / 8766)),
-  runoff_ratio = round(vapply(balances, function(b) b$record$runoff_ratio, 0), 3),
-  loss_over_pet = round(vapply(balances, function(b) b$record$loss_over_pet, 0), 3),
-  flagged_years = vapply(balances, function(b) {
-    sum(nzchar(b$years$flags) & b$years$flags != "incomplete")
-  }, 0L)
-)
-# A balance is implausible when the flow exceeds the rain (runoff ratio above 1) or the losses
+# The whole record's figures for each series; the rain per year over the common steps. A
+# balance is implausible when the flow exceeds the rain (runoff ratio above 1) or the losses
 # exceed what evaporation can take (loss over potential evaporation above 1). Distance beyond
 # either limit counts against a series.
-balance$balance_problem <- round(pmax(balance$runoff_ratio - 1, 0) +
-                                   pmax(balance$loss_over_pet - 1, 0), 3)
+balance <- water$balance
 
 # Each series' annual rain against the long-term average: a catchment average against the
 # catchment's, a gauge against its own cell's. Over a short record the years' own weather
 # moves this as much as any fault does.
 lta_check <- NULL
 if (!is.null(lta)) {
-  lta_of <- ifelse(names_r %in% gauge_names,
-                   lta_gauges[match(names_r, gauge_names)],
-                   lta_catchment)
-  lta_check <- data.frame(rain = names_r,
-                          rain_mm_per_year = balance$rain_mm_per_year,
-                          lta_mm_per_year = round(lta_of),
-                          ratio = round(balance$rain_mm_per_year / lta_of, 3))
+  lta_check <- pdmS7:::.rain_lta_check(balance, gauge_names, lta_gauges, lta_catchment)
   fwrite(lta_check, file.path(output_folder, "long_term_average_check.csv"))
 }
 
@@ -1663,43 +1640,18 @@ if (exists("rain_variogram")) {
 }
 # Whether the fit rests on the data or runs past it: a range beyond the farthest pair, or a
 # nugget with no pair close enough to pin it, are extrapolations.
-variogram_note <- if (exists("rain_variogram")) {
-  e <- rain_variogram$empirical
-  e <- e[is.finite(e$semivariance), ]
-  c(if (rain_variogram$range > max(e$distance)) {
-      sprintf(paste("The fitted range (%.1f km) lies beyond the farthest pair of gauges (%.1f km):",
-                    "the points never level off, so the sill and the range are extrapolated."),
-              rain_variogram$range / 1000, max(e$distance) / 1000)
-    },
-    if (min(e$distance) > rain_variogram$range / 3) {
-      sprintf(paste("No pair is closer than %.1f km, so the nugget, where the line starts, is",
-                    "extrapolated too."),
-              min(e$distance) / 1000)
-    })
-}
+variogram_note <- if (exists("rain_variogram")) pdmS7:::.rain_variogram_note(rain_variogram)
 
 # Each series' rain each year against the median of all the series that year, per cent. A
 # steady departure is a matter of scale, which the water balance judges; a departure that
 # changes from year to year is a change in that series. The swing is the largest less the
 # smallest departure over the complete years.
-year_periods <- balances[[1]]$years$period
-year_complete <- !grepl("incomplete", balances[[1]]$years$flags)
-year_totals <- vapply(balances, function(b) b$years$rain_mm, numeric(length(year_periods)))
-if (is.null(dim(year_totals))) year_totals <- matrix(year_totals, nrow = 1)
-colnames(year_totals) <- names_r
-year_median <- apply(year_totals, 1, stats::median, na.rm = TRUE)
-year_departure <- 100 * (sweep(year_totals, 1, year_median, `/`) - 1)
-rownames(year_departure) <- year_periods
-swing_rows <- if (sum(year_complete) >= 2) year_complete else rep(FALSE, length(year_periods))
-year_swing <- vapply(names_r, function(n) {
-  d <- year_departure[swing_rows, n]
-  if (sum(is.finite(d)) < 2) 0 else round(max(d, na.rm = TRUE) - min(d, na.rm = TRUE), 1)
-}, 0)
-year_swing_where <- lapply(names_r, function(n) {
-  d <- year_departure[swing_rows, n]
-  paste(sprintf("%s %+.0f%%", year_periods[swing_rows], d), collapse = ", ")
-})
-names(year_swing_where) <- names_r
+years_apart <- pdmS7:::.rain_year_departure(balances)
+year_periods <- years_apart$periods
+year_complete <- years_apart$complete
+year_departure <- years_apart$departure
+year_swing <- years_apart$swing
+year_swing_where <- years_apart$swing_where
 fwrite(data.frame(period = year_periods, round(year_departure, 1), check.names = FALSE),
        file.path(output_folder, "rain_by_year_departure.csv"))
 
@@ -1788,14 +1740,9 @@ say("Double-mass curves")
 # the median of all the series, step by step, both as shares of their totals. Wet and dry
 # spells fall on every series alike and cancel; what is left is a change in one series. The
 # bend is the largest gap between its curve and the diagonal, in per cent.
-reference <- apply(as.data.frame(rains), 1, stats::median)
-cum_share <- function(x) {
-  x <- ifelse(common, x, 0)
-  cumsum(x) / sum(x)
-}
-ref_share <- cum_share(reference)
-cumulative <- lapply(rains, function(r) data.frame(reference = ref_share, rain = cum_share(r)))
-bend_pct <- vapply(cumulative, function(d) round(100 * max(abs(d$rain - d$reference)), 1), 0)
+double_mass <- pdmS7:::.rain_double_mass(rains, common)
+cumulative <- double_mass$cumulative
+bend_pct <- double_mass$bend_pct
 
 # HOW TO READ double_mass_by_series.png
 # The double-mass curves as departures: each series' cumulative rain, as a share of its total,
@@ -1893,8 +1840,6 @@ say("Event by event")
 # One common set of events, found on the average of all the series, so no series picks its
 # own. For each event, each series' rain over the event's rain window, against the event's
 # quick flow (the water above the baseflow, from the flow alone).
-average <- rowMeans(as.data.frame(rains), na.rm = TRUE)
-average[!is.finite(average)] <- 0
 # The events' windows come from DMCA-ESR's response time, the lag between the centres of mass
 # of rain and flow. In a catchment fed by groundwater that lag can run to days, far longer than
 # the quick response's few hours, and a long response time makes long windows: rain that fell
@@ -1904,37 +1849,19 @@ average[!is.finite(average)] <- 0
 # bursts. Set either in the settings to override.
 if (!exists("event_max_response_h")) event_max_response_h <- 150
 if (!exists("event_independent")) event_independent <- TRUE
-found_floods <- screen_events(find_events(average,
-                                          ifelse(is.finite(flow), flow, NA_real_),
-                                          grid$time,
-                                          dt = step_hours,
-                                          max_response_h = event_max_response_h,
-                                          area_km2 = area_km2,
-                                          independent = event_independent),
-                              flow,
-                              exclude = c("small_rise", "gaps"))
-# Kept before the events are subset, which drops a data frame's own attributes.
-flood_baseflow <- attr(found_floods, "baseflow")
-flood_response_h <- attr(found_floods, "response")$response_h
-floods <- found_floods[found_floods$use & is.finite(found_floods$quickflow_mm) &
-                         found_floods$quickflow_mm > 0, ]
+events_found <- pdmS7:::.rain_events(rains, flow, grid$time, step_hours, area_km2,
+                                     event_max_response_h, event_independent)
+average <- events_found$average
+found_floods <- events_found$found
+flood_baseflow <- events_found$baseflow
+flood_response_h <- events_found$response_h
+floods <- events_found$floods
 # How long the windows run, in hours: the rain window, and the flow window the quick flow is
 # summed over.
-window_h <- data.frame(rain = (floods$rain_end - floods$rain_start + 1) * step_hours,
-                       flow = (floods$flow_end - floods$flow_start + 1) * step_hours)
+window_h <- events_found$window_h
 
-# Each series' rain over each event: missing if any step of the window is missing.
-event_rain <- vapply(rains, function(r) {
-  vapply(seq_len(nrow(floods)), function(e) {
-    w <- floods$rain_start[e]:floods$rain_end[e]
-    if (any(!is.finite(r[w]))) NA_real_ else sum(r[w])
-  }, 0)
-}, numeric(nrow(floods)))
-if (is.null(dim(event_rain))) event_rain <- matrix(event_rain, ncol = length(rains))
-
-ratio <- floods$quickflow_mm / event_rain
-
-# An event missed. The true rain is never known, so the yardstick is the median of the series
+# Each series' rain over each event, missing if any step of the window is missing. An event
+# missed. The true rain is never known, so the yardstick is the median of the series
 # over each event: a series missed a storm when it recorded under missed_share of that, or less
 # rain than the event's quick flow. Events the median series gives under missed_min_mm are not
 # scored, since a few tenths of a millimetre either way would decide them. A series that reads
@@ -1943,104 +1870,46 @@ ratio <- floods$quickflow_mm / event_rain
 # rain it records. The count as recorded, unscaled, is kept beside it.
 if (!exists("missed_share")) missed_share <- 0.25
 if (!exists("missed_min_mm")) missed_min_mm <- 2
-flood_median_rain <- apply(event_rain, 1, stats::median, na.rm = TRUE)
-series_total <- vapply(rains, function(r) sum(r[common]), 0)
-rain_scale <- stats::median(series_total) / series_total
-rain_scale[!is.finite(rain_scale)] <- 1
-# For the events in rows k: which each series missed, and which it was scored on.
-missed_matrix <- function(k = seq_len(nrow(floods)), scale = rain_scale) {
-  er <- event_rain[k, , drop = FALSE]
-  med <- flood_median_rain[k]
-  scaled <- sweep(er, 2, scale, `*`)
-  scored <- is.finite(er) & is.finite(med) & med >= missed_min_mm
-  miss <- scored & (scaled < missed_share * med | floods$quickflow_mm[k] > scaled)
-  list(missed = miss, scored = scored)
-}
-# The share of the events scored that each series missed, per cent.
-missed_share_pct <- function(m) 100 * colSums(m$missed) / pmax(colSums(m$scored), 1)
-# The spread of the log of the event runoff ratios, over the events each series was scored on
-# and did not miss. Events differ, so the ratios always vary; poor rain adds its own scatter.
-ratio_spread_of <- function(k, m) {
-  seen_k <- ratio[k, , drop = FALSE]
-  seen_k[!m$scored | m$missed | !is.finite(seen_k) | seen_k <= 0] <- NA
-  apply(log(seen_k), 2, stats::sd, na.rm = TRUE)
-}
-missed_all <- missed_matrix()
-missed <- colSums(missed_all$missed)
-missed_pct <- round(missed_share_pct(missed_all), 1)
-missed_pct_recorded <- round(missed_share_pct(missed_matrix(scale = rep(1, length(rains)))), 1)
-spread <- round(ratio_spread_of(seq_len(nrow(floods)), missed_all), 3)
+scores <- pdmS7:::.rain_event_scores(rains, floods, grid$time, common, window_h, missed_share,
+                                     missed_min_mm)
+event_rain <- scores$event_rain
+ratio <- scores$ratio
+flood_median_rain <- scores$median_rain
+rain_scale <- scores$rain_scale
+# For the events in rows k: which each series missed, and which it was scored on; the share of
+# the events scored that each series missed, per cent; and the spread of the log of the event
+# runoff ratios, over the events each series was scored on and did not miss. Events differ, so
+# the ratios always vary; poor rain adds its own scatter.
+missed_matrix <- scores$missed_matrix
+missed_share_pct <- scores$missed_share_pct
+ratio_spread_of <- scores$ratio_spread_of
+missed_all <- scores$missed_all
+missed <- scores$missed
+missed_pct <- scores$missed_pct
+missed_pct_recorded <- scores$missed_pct_recorded
+spread <- scores$spread
 # For the box plot: the ratios of the events each series was scored on.
-seen <- ratio
-seen[!missed_all$scored | !is.finite(seen) | seen <= 0] <- NA
-
+seen <- scores$seen
 # The events missed, one row each, with the series that missed them. An event most series
 # missed is not a fault of the rain: its window, its baseflow or the flow itself is the
-# likelier cause.
-missed_by <- apply(missed_all$missed, 1, function(m) paste(names_r[m], collapse = "; "))
-missed_count <- rowSums(missed_all$missed)
-missed_floods <- data.frame(
-  rain_start = format(grid$time[floods$rain_start], "%Y-%m-%d %H:%M"),
-  peak_m3s = round(floods$peak_flow, 2),
-  quickflow_mm = round(floods$quickflow_mm, 1),
-  median_rain_mm = round(flood_median_rain, 1),
-  rain_window_h = window_h$rain,
-  series_missing = missed_count,
-  series_scored = rowSums(missed_all$scored),
-  missed_by = missed_by
-)[missed_count > 0, ]
-missed_floods <- missed_floods[order(-missed_floods$series_missing, -missed_floods$peak_m3s), ]
+# likelier cause. How sure the missed share is: the events drawn again 200 times, as for the
+# places below.
+missed_floods <- scores$missed_floods
 fwrite(missed_floods, file.path(output_folder, "missed_events.csv"))
 # Events at least half the series scored on missed.
-missed_by_most <- missed_floods[missed_floods$series_missing >= missed_floods$series_scored / 2, ]
-
-# How sure the missed share is: the events drawn again 200 times, as for the places below.
-seed_before <- if (exists(".Random.seed", envir = globalenv())) {
-  get(".Random.seed", envir = globalenv())
-}
-set.seed(2)
-missed_draws <- vapply(seq_len(200), function(b) {
-  k <- sample.int(nrow(floods), replace = TRUE)
-  missed_share_pct(missed_matrix(k))
-}, numeric(length(rains)))
-if (!is.null(seed_before)) assign(".Random.seed", seed_before, envir = globalenv())
-if (is.null(dim(missed_draws))) missed_draws <- matrix(missed_draws, nrow = 1)
-missed_low <- apply(missed_draws, 1, stats::quantile, 0.05, na.rm = TRUE)
-missed_high <- apply(missed_draws, 1, stats::quantile, 0.95, na.rm = TRUE)
+missed_by_most <- scores$missed_by_most
+missed_low <- scores$missed_low
+missed_high <- scores$missed_high
 # The kriging averages' error over each event, as a share of the event's rain: the steps'
 # errors either independent of each other (the square root of the sum of their squares: the
 # lower bound) or wholly shared through the event (their sum: the upper). A storm's errors are
 # partly shared, so the truth lies between. Events with under 1 mm are left out.
-kriging_error <- if (length(built_se)) {
-  do.call(rbind, lapply(names(built_se), function(n) {
-    se <- built_se[[n]]
-    r <- rains[[n]]
-    shares <- vapply(seq_len(nrow(floods)), function(e) {
-      w <- floods$rain_start[e]:floods$rain_end[e]
-      total <- sum(r[w])
-      if (!is.finite(total) || total < 1 || anyNA(se[w])) {
-        c(NA_real_, NA_real_)
-      } else {
-        c(sqrt(sum(se[w]^2)), sum(se[w])) / total
-      }
-    }, numeric(2))
-    data.frame(average = n,
-               floods = sum(is.finite(shares[1, ])),
-               error_independent = round(stats::median(shares[1, ], na.rm = TRUE), 3),
-               error_shared = round(stats::median(shares[2, ], na.rm = TRUE), 3))
-  }))
-}
+kriging_error <- pdmS7:::.rain_kriging_error(built_se, rains, floods)
 if (!is.null(kriging_error)) {
   fwrite(kriging_error, file.path(output_folder, "kriging_error.csv"))
 }
 
-flood_table <- data.frame(rain = names_r,
-                          events_scored = as.integer(colSums(missed_all$scored)),
-                          missed_events = as.integer(missed),
-                          missed_pct = missed_pct,
-                          missed_pct_90 = sprintf("%.0f to %.0f", missed_low, missed_high),
-                          missed_pct_as_recorded = missed_pct_recorded,
-                          ratio_spread = spread)
+flood_table <- scores$table
 fwrite(flood_table, file.path(output_folder, "missed_events_by_series.csv"))
 
 # HOW TO READ flood_runoff_ratios.png
@@ -2072,17 +1941,9 @@ png_of("flood_runoff_ratios.png", function() {
 
 # The five largest events, by peak flow: each series' rain over each, for the cumulative plots
 # and the report.
-top_floods <- utils::head(order(-floods$peak_flow), 5)
-largest_table <- do.call(rbind, lapply(seq_along(top_floods), function(k) {
-  e <- top_floods[k]
-  data.frame(flood = k,
-             rain_start = format(grid$time[floods$rain_start[e]], "%Y-%m-%d %H:%M"),
-             peak_m3s = round(floods$peak_flow[e], 2),
-             quickflow_mm = round(floods$quickflow_mm[e], 1),
-             rain = names_r,
-             rain_mm = round(event_rain[e, ], 1),
-             runoff_ratio = round(ratio[e, ], 2))
-}))
+five_largest <- pdmS7:::.rain_largest_events(floods, event_rain, ratio, names_r, grid$time)
+top_floods <- five_largest$top
+largest_table <- five_largest$table
 if (length(top_floods)) fwrite(largest_table, file.path(output_folder, "largest_events.csv"))
 
 # HOW TO READ largest_floods_cumulative.png
@@ -2226,69 +2087,25 @@ weights_done <- FALSE
 thin_floods <- integer(0)
 if (length(gauge_series) > 1) {
   say("Weights and the effective number of gauges")
-  unknown <- setdiff(gauge_series, names_r)
-  if (length(unknown)) {
-    stop("gauge_series names series not in rain_files: ", toString(unknown), call. = FALSE)
-  }
-  # The radar-based series are not weightings of the gauges, so they are left out here.
-  averages <- setdiff(names_r,
-                      c(gauge_series, "h19", "h19_bias", "h19_season", "multiquadric_h19",
-                        "ked_h19"))
-  G <- as.matrix(as.data.frame(rains[gauge_series]))
-  given <- weights[intersect(names(weights), averages)]
-  for (n in names(given)) {
-    bad <- setdiff(names(given[[n]]), gauge_series)
-    if (length(bad)) {
-      stop("The weights for ",
-           n,
-           " name gauges not in gauge_series: ",
-           toString(bad),
-           call. = FALSE)
-    }
-  }
-
   # Weights not given are estimated: the average regressed on the gauges, with no intercept,
   # over wet steps where every gauge and the average have a value. A linear method with steady
   # weights fits closely (R2 near 1); a poor fit means the weights change over time, or the
-  # method is not a weighted sum of these gauges (radar merging, say).
-  fit_weights <- function(n) {
-    y <- rains[[n]]
-    ok <- stats::complete.cases(G) & is.finite(y) & (rowSums(G) > 0 | y > 0)
-    fit <- stats::lm.fit(G[ok, , drop = FALSE], y[ok])
-    w <- stats::setNames(as.numeric(fit$coefficients), gauge_series)
-    w[!is.finite(w)] <- 0
-    r2 <- 1 - sum(fit$residuals^2) / sum((y[ok] - mean(y[ok]))^2)
-    list(weights = w, r2 = r2)
-  }
-  weight_sets <- list()
-  fit_r2 <- list()
-  for (n in averages) {
-    if (n %in% names(given)) {
-      w <- stats::setNames(rep(0, length(gauge_series)), gauge_series)
-      w[names(given[[n]])] <- given[[n]]
-      weight_sets[[n]] <- w
-    } else {
-      f <- fit_weights(n)
-      weight_sets[[n]] <- f$weights
-      fit_r2[[n]] <- f$r2
-    }
-  }
-
-  # The single-gauge error, from the gauges' own disagreement. For two gauges with the same
-  # random error s, the spread of their relative difference over the same events is about
-  # s x sqrt(2). Real differences in rain between the two sites add to that spread, so this is
-  # an upper limit on s. Events where both gauges saw at least 1 mm.
-  pairs <- utils::combn(gauge_series, 2, simplify = FALSE)
-  pair_error <- do.call(rbind, lapply(pairs, function(p) {
-    a <- event_rain[, match(p[1], names_r)]
-    b <- event_rain[, match(p[2], names_r)]
-    k <- is.finite(a) & is.finite(b) & a >= 1 & b >= 1
-    d <- (a[k] - b[k]) / ((a[k] + b[k]) / 2)
-    data.frame(gauges = paste(p, collapse = " and "),
-               floods = sum(k),
-               single_gauge_error_pct = round(100 * stats::sd(d) / sqrt(2), 1))
-  }))
-  sigma <- stats::median(pair_error$single_gauge_error_pct, na.rm = TRUE)
+  # method is not a weighted sum of these gauges (radar merging, say). The single-gauge error
+  # comes from the gauges' own disagreement. For two gauges with the same random error s, the
+  # spread of their relative difference over the same events is about s x sqrt(2). Real
+  # differences in rain between the two sites add to that spread, so this is an upper limit on
+  # s. Events where both gauges saw at least 1 mm. Through time: at each step, the weights
+  # renormalised over the gauges reporting, as a weighting method does when a gauge is missing.
+  # The radar-based series are not weightings of the gauges, so they are left out here.
+  weighting <- pdmS7:::.rain_weights(rains, gauge_series, weights, event_rain, floods,
+                                     thiessen_source)
+  averages <- weighting$averages
+  G <- weighting$G
+  weight_sets <- weighting$weight_sets
+  pair_error <- weighting$pair_error
+  sigma <- weighting$sigma
+  n_eff_series <- weighting$n_eff_series
+  largest <- weighting$largest
   fwrite(pair_error, file.path(output_folder, "gauge_pair_error.csv"))
 
   # Through time: at each step, the weights renormalised over the gauges reporting, as a
@@ -2302,43 +2119,7 @@ if (length(gauge_series) > 1) {
     out
   })
 
-  # How many of the 20 largest events fell while an average rested on under 1.5 gauges.
-  largest <- utils::head(order(-floods$peak_flow), 20)
-  low_in_flood <- vapply(n_eff_series, function(ne) {
-    lows <- vapply(largest, function(e) {
-      w <- floods$rain_start[e]:floods$rain_end[e]
-      if (all(is.na(ne[w]))) NA else min(ne[w], na.rm = TRUE) < 1.5
-    }, logical(1))
-    sum(lows, na.rm = TRUE)
-  }, numeric(1))
-
-  weights_table <- do.call(rbind, lapply(names(weight_sets), function(n) {
-    w <- weight_sets[[n]]
-    # The sum of the squared weights, after dividing them by their sum.
-    s2 <- sum((w / sum(w))^2)
-    data.frame(
-      rain = n,
-      weights = paste(sprintf("%s %.3f", names(w)[w != 0], w[w != 0]), collapse = ", "),
-      source = if (n == "thiessen") {
-        thiessen_source
-      } else if (n %in% c("equal", "equal_all")) {
-        "equal"
-      } else if (n %in% names(given)) {
-        "given"
-      } else {
-        sprintf("estimated, R2 %.3f", fit_r2[[n]])
-      },
-      weights_sum = round(sum(w), 3),
-      sum_of_squares = round(s2, 3),
-      effective_gauges = round(1 / s2, 2),
-      error_factor = round(sqrt(s2), 2),
-      error_factor_rho_0.3 = round(sqrt(0.7 * s2 + 0.3), 2),
-      error_factor_rho_0.5 = round(sqrt(0.5 * s2 + 0.5), 2),
-      suggested_rain_error = round(sigma / 100 * sqrt(s2), 3),
-      effective_gauges_p05 = round(stats::quantile(n_eff_series[[n]], 0.05, na.rm = TRUE), 2),
-      largest_events_below_1.5 = as.integer(low_in_flood[[n]])
-    )
-  }))
+  weights_table <- weighting$table
   fwrite(weights_table, file.path(output_folder, "weights_and_error.csv"))
   weights_done <- TRUE
 
@@ -2386,14 +2167,7 @@ if (length(gauge_series) > 1) {
 
   # The largest events that fell while a gauge was missing, so an average used fewer gauges
   # than it usually does: those events' rain rests on the rest.
-  full_eff <- vapply(n_eff_series, function(ne) stats::quantile(ne, 0.95, na.rm = TRUE), 0)
-  thin_floods <- largest[vapply(largest, function(e) {
-    w <- floods$rain_start[e]:floods$rain_end[e]
-    any(vapply(names(n_eff_series), function(n) {
-      v <- n_eff_series[[n]][w]
-      any(is.finite(v)) && min(v, na.rm = TRUE) < 0.9 * full_eff[[n]]
-    }, logical(1)))
-  }, logical(1))]
+  thin_floods <- weighting$thin_floods
 }
 
 # ---- 7. Radar against the gauges ----------------------------------------------------------
@@ -2407,46 +2181,14 @@ if (length(gauge_series) > 1) {
 radar_done <- FALSE
 if (!is.null(radar_at_gauges)) {
   say("Radar against the gauges")
-  day <- as.Date(grid$time)
-  steps_a_day <- 24 / step_hours
-  # A day's total, missing unless every step of the day is there.
-  daily <- function(v) {
-    total <- tapply(v, day, function(x) if (sum(!is.na(x)) == steps_a_day) sum(x) else NA)
-    stats::setNames(as.numeric(total), names(total))
-  }
-  pairs_rg <- do.call(rbind, lapply(gauge_names, function(n) {
-    g <- daily(G[, n])
-    r <- daily(radar_at_gauges[, n])
-    ok <- is.finite(g) & is.finite(r) & g >= 1 & r >= 1
-    if (!any(ok)) return(NULL)
-    d <- as.Date(names(g)[ok])
-    data.frame(gauge = n,
-               day = d,
-               month = as.integer(format(d, "%m")),
-               gauge_mm = g[ok],
-               radar_mm = r[ok],
-               ratio = r[ok] / g[ok])
-  }))
-  if (!is.null(pairs_rg) && nrow(pairs_rg)) {
-    # Meteorological seasons, by calendar month.
-    season_of <- c("Winter", "Winter", "Spring", "Spring", "Spring", "Summer", "Summer",
-                   "Summer", "Autumn", "Autumn", "Autumn", "Winter")
-    pairs_rg$season <- season_of[pairs_rg$month]
-    radar_table <- do.call(rbind, lapply(split(pairs_rg, pairs_rg$gauge), function(p) {
-      s <- tapply(p$ratio, p$season, stats::median)
-      data.frame(gauge = p$gauge[1],
-                 days = nrow(p),
-                 ratio_all = round(stats::median(p$ratio), 2),
-                 ratio_winter = round(unname(s["Winter"]), 2),
-                 ratio_spring = round(unname(s["Spring"]), 2),
-                 ratio_summer = round(unname(s["Summer"]), 2),
-                 ratio_autumn = round(unname(s["Autumn"]), 2))
-    }))
-    # In the gauges' own order, without gauges that had no days.
-    radar_table <- radar_table[match(gauge_names, radar_table$gauge), ]
-    radar_table <- radar_table[!is.na(radar_table$gauge), ]
-    radar_table$winter_over_summer <- round(radar_table$ratio_winter /
-                                              radar_table$ratio_summer, 2)
+  # A day's total is missing unless every step of the day is there; the seasons are the
+  # meteorological ones, by calendar month; the gauges in their own order, without gauges that
+  # had no days.
+  radar_days <- pdmS7:::.rain_radar_vs_gauges(G, radar_at_gauges, gauge_names, grid$time,
+                                              step_hours)
+  pairs_rg <- radar_days$pairs
+  radar_table <- radar_days$table
+  if (!is.null(radar_table)) {
     fwrite(radar_table, file.path(output_folder, "radar_vs_gauges.csv"))
     fwrite(pairs_rg, file.path(output_folder, "radar_vs_gauges_daily.csv"))
     radar_done <- TRUE
@@ -2515,21 +2257,7 @@ if (!is.null(radar_at_gauges)) {
 clocks <- NULL
 clock_reference <- if (!is.null(radar_at_gauges)) "the radar over it" else "the other gauges"
 if (!is.null(radar_at_gauges) || length(gauge_names) >= 3) {
-  clocks <- do.call(rbind, lapply(gauge_names, function(n) {
-    reference <- if (!is.null(radar_at_gauges)) {
-      radar_at_gauges[, n]
-    } else {
-      rowMeans(G[, setdiff(gauge_names, n), drop = FALSE], na.rm = TRUE)
-    }
-    ck <- clock_check(grid$time, G[, n], reference)
-    data.frame(gauge = n,
-               verdict = ck$verdict,
-               summer_lag_h = ck$lags$lag_h[1],
-               winter_lag_h = ck$lags$lag_h[2],
-               summer_wet_steps = ck$lags$wet_steps[1],
-               winter_wet_steps = ck$lags$wet_steps[2],
-               why = ck$why)
-  }))
+  clocks <- pdmS7:::.rain_clocks(grid$time, G, gauge_names, radar_at_gauges)
   fwrite(clocks, file.path(output_folder, "clock_check.csv"))
   clocks_out <- clocks[!clocks$verdict %in% c("in step", "not enough rain"), ]
   say("  clocks against %s: %s", clock_reference,

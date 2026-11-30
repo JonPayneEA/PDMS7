@@ -356,8 +356,10 @@ test_that("the rain comparison says how sure its order is and what to calibrate 
   # And tested out of sample, on alternate water years.
   tested <- "factor_test <- test_season_factors(factor_pairs, water_year_start = 10)"
   expect_true(any(grepl(tested, code, fixed = TRUE)))
-  # The gauges' clocks, each against the radar over it or the other gauges.
-  expect_true(any(grepl("ck <- clock_check(grid$time, G[, n], reference)", code, fixed = TRUE)))
+  # The gauges' clocks, each against the radar over it or the other gauges: .rain_clocks(),
+  # tested on its own in test-rain-checks.R.
+  expect_true(any(grepl(".rain_clocks(grid$time, G, gauge_names, radar_at_gauges)", code,
+                        fixed = TRUE)))
   expect_true(any(grepl("clock_check.csv", code, fixed = TRUE)))
   expect_true(any(grepl('exists("rating_uncertainty", envir = asNamespace("reach.rate")', code,
                         fixed = TRUE)))
