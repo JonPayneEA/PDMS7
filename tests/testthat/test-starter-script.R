@@ -244,9 +244,8 @@ test_that("the rain comparison has one period for everything, and both multiquad
   expect_identical(c(d$period_from, d$period_to), c("2015-10-01", "2024-10-01"))
   expect_false(any(grepl("download_from|download_to", code)))
   # The gauges-only and gauges-with-H19 multiquadric averages are both built names.
-  expect_true(any(grepl('built_names <- c("thiessen", "equal", "equal_all", "idw", "multiquadric",',
-                        code, fixed = TRUE)))
-  expect_true(any(grepl('"multiquadric_h19"', code, fixed = TRUE)))
+  expect_true(all(c("multiquadric", "multiquadric_h19") %in% .rain_built_names))
+  expect_true(any(grepl("built_names <- pdmS7:::.rain_built_names", code, fixed = TRUE)))
 })
 
 test_that("the rain comparison can scale the multiquadric by a long-term average grid", {
@@ -282,8 +281,8 @@ test_that("the rain comparison builds the averages chosen in rain_methods", {
                      "ked_h19"))
   # A name the script cannot build is refused, and an average whose inputs are missing is
   # listed as not built, with the reason.
-  expect_true(any(grepl("rain_methods names averages the script cannot build", code,
-                        fixed = TRUE)))
+  expect_error(.rain_series_names(data.frame(name = "g"), NULL, "nearest", NULL),
+               "rain_methods names averages the script cannot build")
   expect_true(any(grepl("Not built, though asked for:", code, fixed = TRUE)))
 })
 
@@ -342,7 +341,8 @@ test_that("the rain comparison says how sure its order is and what to calibrate 
   # The band from reach.rate's rating_uncertainty(): combined where the shared gauging error is
   # given, sampling where not, never assumed; the bootstrap where reach.rate is older.
   expect_null(d$gauging_uncertainty)
-  expect_true(any(grepl("reach.rate::rating_uncertainty(candidate,", code, fixed = TRUE)))
+  expect_true(any(grepl("rating_uncertainty = if (has_e2) reach.rate::rating_uncertainty", code,
+                        fixed = TRUE)))
   # Radar by season: why the raw radar sits apart from the gauges.
   expect_true(any(grepl("radar_season <- pdmS7:::.rain_radar_season(", code, fixed = TRUE)))
   expect_true(any(grepl("radar_by_season.csv", code, fixed = TRUE)))

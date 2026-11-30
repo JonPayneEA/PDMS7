@@ -91,7 +91,11 @@ diff finds can be traced to its section:
    that branch too.
 2. **0.68.0, the data in:** the inputs, the gauge download, the long-term average, the
    catchment averages and the radar. These touch files and restricted data, so their tests use
-   synthetic files only.
+   synthetic files only. Built, with the rating steps held over from 0.67.0. The package calls
+   neither reach.io nor reach.rate: the script passes their functions in. Three things stay in
+   the script for step 3, as they are orchestration rather than computation: which averages
+   run, what is kept between runs, and the candidate rating's fit (reach.rate records its call
+   with the rating, so the call stays word for word).
 3. **0.69.0, the report, the plots and phase 3:** after the report and plots move, the script
    is a sequence of calls, and `compare_rain(settings)` follows in the same PR, after a short
    note on its results object.

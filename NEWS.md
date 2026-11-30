@@ -1,3 +1,25 @@
+# pdmS7 0.68.0
+
+- **The rain comparison's data in moved into the package**, the second of three steps in
+  `compare-rain-refactor-plan.md`. `compare_rain.R` now calls internal functions to:
+  - find, look up and download the gauges, and download the stage (`R/rain_inputs.R`,
+    `R/rain_rating.R`);
+  - check the series' names and read the files onto one time step;
+  - build the long-term average and the gauges' corrections to it;
+  - build the catchment averages' parts: the weighted average, the cell grid and its Thiessen
+    weights, and the weight sets (`R/rain_averages.R`);
+  - read the H19 radar's files and steps, make the conditional merge and kriging with the
+    radar, and work out the daily bias and the monthly factors' day pairs (`R/rain_radar.R`);
+  - read the gaugings and the rating in force, and make the candidate rating's band.
+
+  What the comparison computes does not change: the three synthetic sites give the same
+  outputs before and after, the rating site's saved rating included. The package calls
+  neither reach.io nor reach.rate: the script passes their functions in, so the steps are
+  tested with fakes and without the network (`test-rain-inputs.R`, `test-rain-averages.R`,
+  `test-rain-radar.R`). Three things stay in the script for the last step: which averages run,
+  what is kept between runs (the radar extract, the merges and their keys), and the candidate
+  rating's fit, whose call reach.rate records with the rating.
+
 # pdmS7 0.67.0
 
 - **The rain comparison's analysis moved into the package**, the first of three steps in

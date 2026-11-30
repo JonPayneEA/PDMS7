@@ -1,7 +1,7 @@
 # From rain gauges to a calibrated PDM
 
 How the repositories, scripts, settings files and outputs fit together, as they stand at pdmS7
-0.67.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
+0.68.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
 
 ## 1. Who owns what
 
@@ -138,5 +138,6 @@ flowchart TB
 | 0.64.0 | The mask and tolerance in the Pareto search and the stress tests | Merged |
 | 0.65.0 | The mask in the Bayesian calibration; its autoregression restarts after a gap | Merged |
 | 0.66.0 | The batch scored as a site is: `basin.yml`'s scoring keys, `scoring_inputs()`, and each basin's rain checked against its comparison | Merged |
-| 0.67.0 | The rain comparison's analysis as functions in the package (refactor, step 1 of 3) | Built |
-| later | The rest of the refactor: the data in, then the report, the plots and `compare_rain(settings)` | Planned |
+| 0.67.0 | The rain comparison's analysis as functions in the package (refactor, step 1 of 3) | Merged |
+| 0.68.0 | The rain comparison's data in as functions: gauges, files, averages, radar and rating (refactor, step 2 of 3) | Built |
+| later | The last of the refactor: the report, the plots and `compare_rain(settings)` | Planned |
