@@ -98,6 +98,25 @@ test_that("every problem in the file is reported at once", {
   expect_match(err, "effort must be quick, standard or thorough")
 })
 
+test_that("a key the reader does not know is refused, at the top or inside site and data", {
+  # effrot, site: area, data: flows: three misspellings; each would once have been ignored,
+  # leaving its setting at the default without a word.
+  file <- site_folder(c(
+    "site: {name: Test Brook, area_km2: 12.5, area: 12}",
+    "data: {folder: data, flow: flow.csv, flows: flow.csv, pet: pet.csv, rain: rain.csv}",
+    minimal[3:4], "effrot: quick"))
+  err <- tryCatch(read_site_settings(file), error = conditionMessage)
+  expect_match(err, "does not know: effrot, site: area, data: flows\\.", fixed = FALSE)
+  # Every key in the example settings is known, the commented ones (rain_gauges) too.
+  template <- readLines(system.file("examples", "site.yml", package = "pdmS7"))
+  uncommented <- sub("^  # (rain_gauges:)", "  \\1", template)
+  uncommented <- uncommented[!grepl("^  #   ", uncommented)]
+  expect_no_match(tryCatch({
+    read_site_settings(site_folder(uncommented))
+    ""
+  }, error = conditionMessage), "does not know")
+})
+
 test_that("settings changed in R are checked again", {
   s <- read_site_settings(site_folder(minimal))
   s$effort <- "quick"

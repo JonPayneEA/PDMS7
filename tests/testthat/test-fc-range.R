@@ -55,3 +55,15 @@ test_that("ranges that do not overlap search the rain's alone, marked for review
   expect_true(r$review)
   expect_match(r$reason, "cannot close it")
 })
+
+test_that("each reason gives the gap its own article: an excess, a deficit", {
+  # The reasons once read "a excess". Each of the three reasons that name the gap is checked.
+  for (verdict in c("likely", "unlikely")) {
+    r <- fc_range(diag("excess", c(1.05, 1.20), c(1.00, 1.10), verdict))
+    expect_match(r$reason, "^the balance shows an excess and|^the balance shows an excess but")
+  }
+  r <- fc_range(diag("excess", c(1.30, 1.40), c(1.00, 1.10), "possible"))
+  expect_match(r$reason, "^the balance shows an excess and the rain is possible")
+  r <- fc_range(diag("deficit", c(0.80, 0.92), c(0.85, 1.05), "likely"))
+  expect_match(r$reason, "^the balance shows a deficit and")
+})

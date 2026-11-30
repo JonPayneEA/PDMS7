@@ -29,6 +29,8 @@ explains any term along the way.
    wettest years and the rating flag show.
 
 For many catchments at once, add [Calibrating many catchments](many-catchments.html).
+[Settings files](settings-files.html) explains `rain.yml`, `site.yml` and `basin.yml`, and
+how they connect.
 [Troubleshooting](troubleshooting.html) covers the common errors.
 
 # I review and sign off calibrations (Steward)

@@ -60,7 +60,9 @@ test_that("site settings: choices auto takes the comparison's factor, a setting 
   expect_identical(a$rainfall_factor, c(0.85, 1))
   expect_match(a$rainfall_factor_reason, "auto, from the rain comparison: a deficit")
   # A setting given wins over choices: auto.
-  expect_null(site(c("choices: auto", "rainfall_factor: fixed"))$rainfall_factor)
+  given <- site(c("choices: auto", "rainfall_factor: fixed"))
+  expect_null(given$rainfall_factor)
+  expect_identical(given$rainfall_factor_reason, "fixed at 1 in the settings")
   expect_identical(site(c("choices: auto", "rainfall_factor: [0.9, 1.1]"))$rainfall_factor,
                    c(0.9, 1.1))
   # rainfall_factor: auto under manual choices takes it too.
@@ -74,6 +76,19 @@ test_that("site settings: choices auto takes the comparison's factor, a setting 
   # Changed in R, it counts as given.
   a$rainfall_factor <- c(0.9, 1.2)
   expect_identical(read_site_settings(a)$rainfall_factor_reason, "a range given in the settings")
+  # Regression: an auto factor that came from choices: auto follows choices when it is changed
+  # in R. It used to keep the comparison's range of 0.85 to 1 under choices: manual.
+  b <- site("choices: auto")
+  b$choices <- "manual"
+  b <- read_site_settings(b)
+  expect_null(b$rainfall_factor)
+  expect_identical(b$rainfall_factor_reason, "fixed at 1, the default under choices: manual")
+  b$choices <- "auto"
+  expect_identical(read_site_settings(b)$rainfall_factor, c(0.85, 1))
+  # rainfall_factor: auto given in the file is not choices': it stays auto under manual.
+  r <- site("rainfall_factor: auto")
+  r$choices <- "manual"
+  expect_identical(read_site_settings(r)$rainfall_factor, c(0.85, 1))
 })
 
 test_that("review_batch stacks every site's review, reviews first, then by basin", {
