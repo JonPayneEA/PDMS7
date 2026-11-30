@@ -1,0 +1,196 @@
+---
+title: "Comparing catchment rain"
+author: "pdmS7 documentation"
+vignette: >
+  %\VignetteIndexEntry{Comparing catchment rain}
+  %\VignetteEngine{knitr::knitr}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+library(pdmS7)
+knitr::opts_chunk$set(
+  error = FALSE, collapse = TRUE, comment = "#>", fig.width = 8,
+  fig.height = 3.8, dpi = if (nzchar(Sys.getenv("IN_PKGDOWN"))) 110 else 60
+)
+pal <- c(blue = "#236b83", orange = "#a26421", grey = "#9aa7b0", red = "#B3261E")
+pct <- function(x) sprintf("%.0f%%", x)
+```
+
+Before a catchment is calibrated, its rain has to be chosen. There is rarely one obvious
+series: the gauges can be averaged several ways, and each gauge can carry its own fault. A
+wrong choice cannot be repaired by calibration, which bends the model to fit the rain it is
+given. `compare_rain()` builds the candidates, judges each against the river's flow, and
+recommends what to calibrate on. This article runs it on a practice catchment, where the faults
+are known, and reads the result.
+
+The methods behind each average are in [Catchment rainfall from gauges and
+radar](rainfall.html). Here the subject is the comparison: what it checks, and what it finds.
+
+## A practice catchment
+
+`new_rain_site(practice = TRUE)` writes a made-up catchment that is ready to run. It is a 60
+km^2^ square, with two years of hourly rain, evaporation and flow. Four rain gauges each catch
+the rain with their own error: three inside the catchment, and West Moor 2 km outside.
+
+Two gauges carry faults, on purpose:
+
+- **Hill Farm's** logger keeps a clock three hours late;
+- **Church Green's** funnel is blocked from October to December 2011, so it records nothing
+  while rain falls.
+
+```{r site}
+folder <- file.path(tempdir(), "practice_rain")
+settings_file <- new_rain_site(folder, practice = TRUE)
+list.files(file.path(folder, "data"))
+```
+
+The settings, `rain.yml`, are the template's with the practice filled in: the gauges as files
+with their positions, the boundary, and four averages to build (Thiessen, equal,
+inverse-distance and the multiquadric). For a real catchment, `new_rain_site()` without
+`practice` makes the same folder empty, with a note on what to put where.
+
+## Running the comparison
+
+```{r run, results = "hide", message = FALSE, warning = FALSE}
+x <- compare_rain(settings_file)
+```
+
+`compare_rain()` writes everything to the output folder: the tables, the averages in
+`catchment_rain/`, the plots, `report.html` and `summary.md`. It also returns the results.
+Printed, they give the recommendation and what calibration should know:
+
+```{r print}
+x
+```
+
+## The ranking
+
+Every series is judged against the same flow, on the steps every series has:
+
+- the gaps;
+- the water balance;
+- the double-mass curve against the other series;
+- how closely the river's quick response follows it, and at what lag;
+- the events it missed.
+
+Each measure ranks the series, and the overall place is the mean of the ranks.
+
+```{r ranking}
+x$ranking[, c("rain", "place", "double_mass_bend_pct", "missed_events_pct",
+              "response_r", "lag_h")]
+```
+
+The averages come first, as they almost always do: a storm can miss one gauge, but rarely
+misses them all. The single gauges follow. The two faulty gauges each give themselves away
+here, in different columns.
+
+## The blocked funnel
+
+```{r church, echo = FALSE}
+church <- x$ranking[x$ranking$rain == "church_green", ]
+```
+
+Church Green bends `r church$double_mass_bend_pct`% from the other series on its double-mass
+curve, the most of any, and misses `r pct(church$missed_events_pct)` of the events scored. A
+double-mass curve sets a series' running total, as a share of its whole, against the median
+series', so weather that falls on every gauge alike cancels out and only a change in one gauge
+remains. Drawn as a departure from the median series:
+
+```{r double-mass, echo = FALSE, fig.height = 3.4}
+series <- x$series[, setdiff(names(x$series), c("time", "flow", "pet"))]
+common <- stats::complete.cases(series)
+share <- function(v) {
+  v <- ifelse(common, v, 0)
+  cumsum(v) / sum(v)
+}
+reference <- share(apply(series, 1, stats::median))
+gauges <- c("mill_lane", "church_green", "hill_farm", "west_moor")
+dep <- vapply(gauges, function(g) 100 * (share(series[[g]]) - reference), numeric(nrow(series)))
+graphics::par(mar = c(3, 4.5, 1, 1))
+graphics::matplot(x$series$time, dep, type = "l", lty = 1, lwd = 2,
+                  col = c(pal[["grey"]], pal[["red"]], pal[["orange"]], pal[["blue"]]),
+                  xlab = "", ylab = "Departure from the median, %", xaxt = "n")
+graphics::axis.POSIXct(1, x$series$time)
+graphics::abline(h = 0, col = "grey60", lty = 2)
+graphics::legend("topright", c("Mill Lane", "Church Green", "Hill Farm", "West Moor"),
+                 col = c(pal[["grey"]], pal[["red"]], pal[["orange"]], pal[["blue"]]),
+                 lwd = 2, bty = "n", cex = 0.8)
+```
+
+Church Green runs ahead of the others until October 2011, then falls sharply through the
+blocked autumn. Each line is a share of its own total, so rain lost late in the record shows
+twice: the gauge seems to run ahead before the loss, because its total is short, and falls
+behind across it. The sharp fall marks when. A gradual slope would point instead to a gauge
+slowly changing, such as a hedge growing up round it. The other three gauges move together;
+Hill Farm's line is ragged, step to step, as its rain arrives three hours after theirs.
+
+## The late clock
+
+```{r lags, echo = FALSE}
+lag_of <- function(g) x$ranking$lag_h[x$ranking$rain == g]
+```
+
+Hill Farm's total is right; its fault is in the timing. The river's quick response follows
+the other gauges' rain by `r lag_of("mill_lane")` hours, and Hill Farm's by
+`r lag_of("hill_farm")`: the river appears to rise before Hill Farm records the rain that
+drives it. The comparison checks each gauge's clock against the others' (or against the radar,
+where there is one):
+
+```{r clocks}
+x$clocks[, c("gauge", "verdict", "summer_lag_h", "winter_lag_h")]
+```
+
+A clock three hours late all year is a logger set wrong. One late only in summer is a logger
+keeping British Summer Time. The finding goes to `calibration_inputs.yml` as a warning, and the
+fix belongs upstream, in the data, before calibration.
+
+## What each gauge adds
+
+The comparison also rebuilds each recommended average without each of its gauges in turn, and
+asks whether the river follows it better or worse:
+
+```{r influence}
+x$influence[, c("average", "gauge", "d_response_r", "verdict")]
+```
+
+Hill Farm comes out as *helping* the averages, though its clock is wrong. A gauge three hours
+late smears each storm later. The catchment smears its rain too, on the way to the river, so
+the late copy partly mimics that delay, and the river follows the smeared average slightly
+better. The same effect shows from the other side in the equal average: leave out a sound
+gauge and Hill Farm's share grows from a quarter to a third, so the sound gauges read as
+harming it.
+
+Drop-one-gauge judges a gauge by the river's timing, and a clock fault muddles exactly that.
+Read it after the clocks, and with a clock fixed, run it again. That is why the clock has a
+check of its own, and why no one measure is enough on its own.
+
+## What goes to calibration
+
+```{r recommended}
+x$recommended[, c("series", "places_90pct", "why")]
+```
+
+Up to three averages are recommended, in order, each not a near-copy of one above it, with the
+range of places each took when the events were drawn again 200 times. Single gauges are never
+recommended: a gauge that ranks well is better used to check an average. The list, the rain
+error to start from, the warnings, and the periods calibration should leave out are written to
+`calibration_inputs.yml`. A site's `site.yml` names that folder (`rain_comparison:`), and
+`calibrate_site.R` takes its rain from there:
+
+```{r handoff}
+names(read_calibration_inputs(x$folder)$rain)
+```
+
+## For a real catchment
+
+1. `new_rain_site("My River")` makes the folder.
+2. Put the flow, the evaporation and the boundary in `data/`, and fill in section 1 of
+   `rain.yml`. By default the gauges come from the EA Hydrology API: the first run lists those
+   near the catchment, with a map, and stops for you to choose.
+3. `compare_rain("My River/rain.yml")`, then read `report.html`. Every plot there has a note
+   on what good looks like and what should worry you.
+
+`compare_rain(report = FALSE)` skips the plots and the report, for a batch or a quick look.
+The script `inst/scripts/compare_rain.R` does the same from RStudio, reading `rain.yml` and
+calling `compare_rain()`.

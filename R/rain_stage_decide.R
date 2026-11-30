@@ -633,9 +633,10 @@
     },
     if (diagnosis$gap$kind %in% c("deficit", "excess")) {
       likely <- diagnosis$suspects$suspect[diagnosis$suspects$verdict == "likely"]
-      sprintf(paste("The water balance does not close: a %s of %.0f mm a year%s. A rainfall",
+      sprintf(paste("The water balance does not close: %s %s of %.0f mm a year%s. A rainfall",
                     "factor may stand in for it in calibration; read the balance first."),
-              diagnosis$gap$kind, abs(diagnosis$gap$gap_mm),
+              if (diagnosis$gap$kind == "excess") "an" else "a", diagnosis$gap$kind,
+              abs(diagnosis$gap$gap_mm),
               if (length(likely)) paste0(", most likely ", paste(likely, collapse = " or ")) else "")
     },
     if (isTRUE(follow_up$action_needed)) {
