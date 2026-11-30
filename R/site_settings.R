@@ -162,7 +162,10 @@ read_site_settings <- function(x) {
   }
 
   s$name <- as.character(or(s$name, "My site"))
+  # The gauge's number is recorded with the calibration, which refuses an empty one: a site
+  # without one is recorded as "not given" rather than failing after the checks.
   s$gauge <- as.character(or(s$gauge, ""))
+  if (!nzchar(s$gauge)) s$gauge <- "not given"
   s$area_km2 <- suppressWarnings(as.numeric(or(s$area_km2, NA)))
   if (!is.finite(s$area_km2) || s$area_km2 <= 0) {
     fail("site: area_km2 must be the catchment area in km2, a number above 0.")
@@ -557,7 +560,7 @@ scoring_inputs <- function(settings, time, calibration, quality = NULL) {
 #' @export
 print.pdm_site_settings <- function(x, ...) {
   window <- function(w) paste(w, collapse = " to ")
-  cat("Settings for calibrating ", x$name, if (nzchar(x$gauge)) paste0(" (", x$gauge, ")"),
+  cat("Settings for calibrating ", x$name, if (x$gauge != "not given") paste0(" (", x$gauge, ")"),
       ", from ", basename(x$file), "\n", sep = "")
   cat("  Area:         ", x$area_km2, " km2; data every ", x$step_hours, " hours\n", sep = "")
   cat("  Flow:         ", x$flow, "\n", sep = "")
