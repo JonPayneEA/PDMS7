@@ -104,3 +104,45 @@ test_that("the gauges downloaded", {
                         chunks, fetch)
   expect_identical(requests, 2L)
 })
+
+# Guards: the averages asked for, the series' own names and the Thiessen weights' gauges
+test_that("the names of the series", {
+  gauges <- data.frame(name = c("lower", "upper"), wiski_id = c("w1", "w2"))
+  n <- .rain_series_names(gauges, c(w1 = 0.4, upper = 0.6), c("thiessen", "idw"), "radar_ea")
+  # A weight named by WISKI ID takes its gauge's name.
+  expect_identical(names(n$thiessen_weights), c("lower", "upper"))
+  expect_error(.rain_series_names(gauges, NULL, "nearest", NULL), "cannot build: nearest")
+  expect_error(.rain_series_names(gauges, NULL, "idw", "kriging"), "a name of its own")
+  expect_error(.rain_series_names(gauges, c(w9 = 1), "idw", NULL),
+               "names gauges not in use: w9.*lower \\(WISKI ID w1\\)")
+})
+
+# Guards: every series read onto the same steps, in its own units, a short one warned of
+test_that("the files onto one time step", {
+  folder <- tempfile("rain-files-")
+  dir.create(folder)
+  on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+  time <- format(as.POSIXct("2020-01-01", tz = "UTC") + 3600 * (0:71), "%Y-%m-%d %H:%M:%S")
+  write <- function(name, value, n = 72) {
+    data.table::fwrite(data.frame(time = time[seq_len(n)], value = value[seq_len(n)]),
+                       file.path(folder, name))
+  }
+  write("flow.csv", rep(2, 72))
+  write("pet.csv", rep(0.1, 72))
+  write("g1.csv", rep(1, 72))
+  # The second gauge stops after a day, short of the period's three: padded with gaps.
+  write("g2.csv", rep(0.5, 72), n = 24)
+  expect_warning(
+    s <- .rain_on_one_step(c(g1 = "g1.csv", g2 = "g2.csv"), c("g1", "g2"), folder, "flow.csv",
+                           "pet.csv", "2020-01-01", "2020-01-04", step_hours = 1,
+                           downloaded = TRUE),
+    "g2 covers 2020-01-01 to 2020-01-01 only.*Delete its file to download it again")
+  # Three days of hourly steps, from the start of the first to the start of the last.
+  expect_identical(nrow(s$grid), 72L)
+  expect_identical(colnames(s$G), c("g1", "g2"))
+  expect_equal(s$G[1:24, "g2"], rep(0.5, 24))
+  expect_true(all(is.na(s$G[25:72, "g2"])))
+  expect_equal(s$flow, rep(2, 72), ignore_attr = TRUE)
+  expect_error(.rain_on_one_step(c(g3 = "g3.csv"), "g3", folder, "flow.csv", "pet.csv",
+                                 "2020-01-01", "2020-01-04", 1), "Cannot find")
+})

@@ -396,110 +396,42 @@ if (identical(gauge_source, "hydrology_api")) {
 
 # ---- The names of the series --------------------------------------------------------------
 
-gauge_names <- as.character(gauges$name)
-
-# Thiessen weights may name a gauge by its WISKI ID: put its name in its place.
-if (length(thiessen_weights) && !is.null(gauges$wiski_id)) {
-  by_id <- match(names(thiessen_weights), gauges$wiski_id)
-  names(thiessen_weights)[!is.na(by_id)] <- gauge_names[by_id[!is.na(by_id)]]
-}
-
-# The averages the script builds have these names, so no gauge or other series may take one.
-built_names <- c("thiessen", "equal", "equal_all", "idw", "multiquadric", "multiquadric_lta",
-                 "kriging", "ked_lta", "h19", "h19_bias", "h19_season", "multiquadric_h19",
-                 "ked_h19")
-unknown_methods <- setdiff(rain_methods, built_names)
-if (length(unknown_methods)) {
-  stop("rain_methods names averages the script cannot build: ",
-       toString(unknown_methods),
-       ". The averages it can build: ",
-       toString(built_names),
-       ".",
-       call. = FALSE)
-}
+# Thiessen weights may name a gauge by its WISKI ID: put its name in its place. The averages
+# the script builds have their names, so no gauge or other series may take one.
+names_checked <- pdmS7:::.rain_series_names(gauges, thiessen_weights, rain_methods,
+                                            names(other_rain_files))
+gauge_names <- names_checked$gauge_names
+thiessen_weights <- names_checked$thiessen_weights
+built_names <- pdmS7:::.rain_built_names
 
 # The averages asked for that cannot be built, with the reason, for the summary and the report.
 skipped_methods <- character(0)
 skip_method <- function(name, reason) {
   if (name %in% rain_methods) skipped_methods[[name]] <<- reason
 }
-clash <- intersect(c(gauge_names, names(other_rain_files)), built_names)
-if (length(clash) || anyDuplicated(c(gauge_names, names(other_rain_files)))) {
-  stop("Give each gauge and other series a name of its own, not one of ",
-       toString(built_names),
-       ".",
-       call. = FALSE)
-}
-if (length(setdiff(names(thiessen_weights), gauge_names))) {
-  in_use <- if (is.null(gauges$wiski_id)) {
-    gauge_names
-  } else {
-    sprintf("%s (WISKI ID %s)", gauge_names, gauges$wiski_id)
-  }
-  stop("thiessen_weights names gauges not in use: ",
-       toString(setdiff(names(thiessen_weights), gauge_names)),
-       ". Name each gauge by its ",
-       "WISKI ID or its name here. The gauges in use: ",
-       toString(in_use),
-       call. = FALSE)
-}
 
 # ---- Read the files and put them on one time step ---------------------------------------
 
 inputs <- c(stats::setNames(as.character(gauges$file), gauge_names), other_rain_files)
-missing_files <- inputs[!file.exists(here(inputs))]
-if (length(missing_files)) {
-  stop("Cannot find ", toString(here(missing_files)), ".", call. = FALSE)
-}
 say("Reading %d rain gauges, %d other series, the flow and the evaporation",
     length(gauge_names),
     length(other_rain_files))
-raw <- c(list(flow = read_hydro_series(here(flow_file)),
-              pe = read_hydro_series(here(pet_file))),
-         lapply(inputs, function(f) read_hydro_series(here(f))))
-
-from_t <- as.POSIXct(period_from, tz = "UTC")
-to_t <- as.POSIXct(period_to, tz = "UTC")
-if (is.na(from_t) || is.na(to_t) || from_t >= to_t) {
-  stop("period_from and period_to must be dates, the first before the second.",
-       call. = FALSE)
-}
-
 # Each series against the period: one that starts late or ends early is padded with gaps.
 # A day's slack at the start and two at the end, so a file that stops at 23:45 on the last day
-# is not flagged.
-for (n in names(raw)) {
-  span <- range(raw[[n]]$time[is.finite(raw[[n]]$value)])
-  if (span[1] > from_t + 86400 || span[2] < to_t - 2 * 86400) {
-    warning(sprintf(paste("%s covers %s to %s only, not the whole period %s to %s: the rest",
-                          "is gaps.%s"),
-                    n,
-                    format(span[1], "%Y-%m-%d"),
-                    format(span[2], "%Y-%m-%d"),
-                    period_from,
-                    period_to,
-                    if (n %in% gauge_names && !is.null(downloads)) {
-                      " Delete its file to download it again for the period."
-                    } else ""),
-            call. = FALSE)
-  }
-}
-
-# Every series on the same steps over the period (the end is the start of the last step), then
-# each in its own units: flow in m3/s, evaporation and rain in mm per step.
-grid <- do.call(align_series, c(raw, list(dt = step_hours,
-                                          start = from_t,
-                                          end = to_t - 3600 * step_hours)))
-flow <- convert_units(grid$flow, "auto", step_hours, "flow")
-pe <- fill_gaps(convert_units(grid$pe, "mm_per_step", step_hours, "pet"),
-                "interpolate",
-                grid$time,
-                "pe")
-as_rain <- function(n) convert_units(grid[[n]], "mm_per_step", step_hours, "rain")
-
+# is not flagged. Every series on the same steps over the period (the end is the start of the
+# last step), then each in its own units: flow in m3/s, evaporation and rain in mm per step.
 # G: the gauges' rain, one column per gauge, one row per step.
-G <- vapply(gauge_names, as_rain, numeric(length(grid$time)))
-if (is.null(dim(G))) G <- matrix(G, ncol = 1, dimnames = list(NULL, gauge_names))
+on_one_step <- pdmS7:::.rain_on_one_step(inputs, gauge_names, data_folder, flow_file,
+                                         pet_file, period_from, period_to, step_hours,
+                                         downloaded = !is.null(downloads))
+raw <- on_one_step$raw
+grid <- on_one_step$grid
+flow <- on_one_step$flow
+pe <- on_one_step$pe
+G <- on_one_step$G
+from_t <- as.POSIXct(period_from, tz = "UTC")
+to_t <- as.POSIXct(period_to, tz = "UTC")
+as_rain <- function(n) convert_units(grid[[n]], "mm_per_step", step_hours, "rain")
 
 # ---- The long-term average grid, and the gauges corrected to it ----------------------------
 
