@@ -90,6 +90,7 @@ articles:
   - app-events
   - checks
   - rainfall
+  - rain-comparison
   - scoring
   - comparing-calibrations
   - extrapolation
@@ -302,6 +303,7 @@ reference:
   - read_site_settings
   - scoring_inputs
   - compare_rain
+  - new_rain_site
   - read_rain_settings
   - write_calibration_inputs
   - read_calibration_inputs

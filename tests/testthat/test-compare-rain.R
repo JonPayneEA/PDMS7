@@ -90,3 +90,39 @@ test_that("a run on two gauges that read alike", {
   expect_identical(names(read_calibration_inputs(out)$rain), x$handoff$series)
   expect_output(print(x), "Recommended for calibration")
 })
+
+# Guards: an empty folder set up, and nothing overwritten
+test_that("a rain site set up", {
+  folder <- tempfile("rain-new-")
+  on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+  f <- suppressMessages(new_rain_site(folder))
+  expect_identical(basename(f), "rain.yml")
+  expect_true(file.exists(file.path(folder, "data", "README.txt")))
+  writeLines("mine", f)
+  expect_message(new_rain_site(folder), "never overwrites")
+  expect_identical(readLines(f), "mine")
+})
+
+# Guards: the practice catchment runs, and its two faults are found. Regression: the hand-off
+# said "a excess" for a balance with too much flow.
+test_that("the practice catchment's faults are found", {
+  folder <- tempfile("rain-practice-")
+  on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+  f <- suppressMessages(new_rain_site(folder, practice = TRUE))
+  utils::capture.output(x <- suppressWarnings(compare_rain(f, report = FALSE)))
+  # Hill Farm is stamped three hours late, all year.
+  hill <- x$clocks[x$clocks$gauge == "hill_farm", ]
+  expect_identical(hill$verdict, "out all year")
+  expect_identical(c(hill$summer_lag_h, hill$winter_lag_h), c(3, 3))
+  expect_true(all(x$clocks$verdict[x$clocks$gauge != "hill_farm"] == "in step"))
+  # Church Green, blocked for three months, bends furthest on its double-mass curve and misses
+  # the most events.
+  r <- x$ranking
+  expect_identical(r$rain[which.max(r$double_mass_bend_pct)], "church_green")
+  expect_identical(r$rain[which.max(r$missed_events_pct)], "church_green")
+  # The averages are recommended, never a single gauge.
+  expect_true(all(x$recommended$series %in% x$built))
+  w <- grep("water balance does not close", x$handoff$warnings, value = TRUE)
+  expect_false(any(grepl("a excess", w, fixed = TRUE)))
+  expect_true(any(grepl("an excess|a deficit", w)))
+})

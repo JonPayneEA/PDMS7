@@ -1,3 +1,19 @@
+# pdmS7 0.70.0
+
+- **A practice catchment for the rain comparison.** `new_rain_site()` sets up a folder for
+  `compare_rain()`: `rain.yml` from the template and a `data` folder, with a note on what goes
+  where. Existing files are never overwritten. With `practice = TRUE` it is ready to run: two
+  years of hourly rain, PET and flow from `synthetic_catchment()` over a 60 km2 square, four
+  gauges with their positions, and the boundary. Two gauges carry faults on purpose, for the
+  checks to find: Hill Farm's clock is three hours late, and Church Green's funnel is blocked
+  from October to December 2011. The data are made up.
+- **A new article, "Comparing catchment rain".** It runs the practice catchment and reads the
+  result: the ranking, the blocked funnel on the double-mass curve, the late clock, what each
+  gauge adds (and why a late gauge can seem to help), and what goes to calibration.
+- **`compare_rain()`'s help** now has an example that runs, on the practice catchment.
+- **Fixed:** the hand-off said "a excess" for a balance with more flow than rain; it says "an
+  excess".
+
 # pdmS7 0.69.0
 
 - **`compare_rain(settings)`**, new and exported, runs the rain comparison in one call, the

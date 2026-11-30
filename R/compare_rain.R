@@ -43,14 +43,14 @@
 #'   `calibration_inputs.yml` holds) and `folder`. Or, ending early, a `pdm_gauge_search` or a
 #'   `pdm_radar_layouts`.
 #' @examples
-#' \dontrun{
-#' file.copy(system.file("examples", "rain.yml", package = "pdmS7"), "rain.yml")
-#' # Fill in rain.yml, then:
-#' x <- compare_rain("rain.yml")
+#' # A made-up catchment, ready to run, with a gauge whose clock is wrong.
+#' settings_file <- new_rain_site(file.path(tempdir(), "practice_rain"), practice = TRUE)
+#' x <- compare_rain(settings_file, report = FALSE)
 #' x
-#' x$ranking
-#' }
-#' @seealso [read_rain_settings()], [read_calibration_inputs()], [read_plot_notes()]
+#' x$ranking[, c("rain", "place", "response_r", "lag_h")]
+#' x$clocks[, c("gauge", "verdict")]
+#' @seealso [new_rain_site()], [read_rain_settings()], [read_calibration_inputs()],
+#'   [read_plot_notes()]
 #' @export
 compare_rain <- function(settings, report = TRUE) {
   .check(isTRUE(report) || isFALSE(report), "report must be TRUE or FALSE")
