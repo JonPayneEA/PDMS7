@@ -66,6 +66,10 @@ test_that("read_site_settings() resolves paths and fills the defaults", {
   expect_null(s$rain_gauges)
   expect_null(s$regional_results)
   expect_identical(s$bayes_generations, 2000L)
+  # Regression: no site: gauge once read as "", which the calibration refuses after the
+  # checks have run ("gauge must be a non-empty explanation"); it is recorded as not given.
+  expect_identical(s$gauge, "not given")
+  expect_true(nzchar(s$gauge))
   expect_output(print(s), "Test Brook")
 })
 
@@ -115,6 +119,28 @@ test_that("a key the reader does not know is refused, at the top or inside site 
     read_site_settings(site_folder(uncommented))
     ""
   }, error = conditionMessage), "does not know")
+})
+
+test_that("a warning threshold the river never crosses in validation adds no crossing", {
+  # The script's own lines that find the crossings, run on a hand-built record.
+  code <- parse(system.file("scripts", "calibrate_site.R", package = "pdmS7"))
+  at <- vapply(code, function(e) {
+    is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("crossings"))
+  }, logical(1))
+  expect_identical(sum(at), 1L)
+  # Hourly flow over 48 steps, all in validation: 1 m3/s, rising to 5 at steps 10 to 12 and
+  # again at steps 40 to 41, more than 24 hours later. Alert at 3 is crossed twice, at steps
+  # 10 and 40; Severe at 9 never. Regression: Severe once gave a row of NA, which stopped the
+  # lead-time step ("'from' must be a finite number").
+  env <- new.env()
+  env$flow <- rep(1, 48)
+  env$flow[c(10:12, 40:41)] <- 5
+  env$levels <- list(Alert = 3, Severe = 9)
+  env$in_val <- rep(TRUE, 48)
+  env$dt <- 1
+  eval(code[[which(at)]], env)
+  expect_identical(env$crossings$threshold, c("Alert", "Alert"))
+  expect_identical(env$crossings$row, c(10L, 40L))
 })
 
 test_that("settings changed in R are checked again", {

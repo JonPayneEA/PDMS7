@@ -1,3 +1,19 @@
+# pdmS7 0.71.1
+
+- **`inst/examples/settings_files.R` covers the whole way of working**, commented throughout,
+  on the practice catchment. It runs in about three minutes, a block at a time in RStudio:
+  - `rain.yml` and the rain comparison, with its report and its hand-off;
+  - `site.yml` and `calibrate_site.R`: the checks, then a quick calibration and its review;
+  - `basin.yml` and `calibrate_batch()`: one basin, its status, a resumed run and its review;
+  - the scoring a site and a basin share.
+- **Fixed:** a `site.yml` without `site: gauge` passed every check, then stopped when the
+  calibration began, with "gauge must be a non-empty explanation". The gauge is now recorded
+  as "not given".
+- **Fixed:** `calibrate_site.R` stopped at the warning lead times ("'from' must be a finite
+  number") when a warning threshold was never crossed in the validation years. Picking the
+  first crossing of each event from an empty list gave one `NA`. Such a threshold now adds no
+  crossing.
+
 # pdmS7 0.71.0
 
 - **A new article, "Settings files".** It covers `rain.yml`, `site.yml` and `basin.yml`
