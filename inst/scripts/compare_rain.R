@@ -2550,9 +2550,7 @@ if (is.null(record_skip)) {
   }
 
   # Dry steps: no more than dry_rain_mm over the last dry_hours of the reference rain.
-  window <- max(1L, round(dry_hours / step_hours))
-  rain_sum <- stats::filter(rains[[reference_rain]], rep(1, window), sides = 1)
-  dry <- !is.na(rain_sum) & as.numeric(rain_sum) <= dry_rain_mm
+  dry <- pdmS7:::.rain_dry_steps(rains[[reference_rain]], step_hours, dry_hours, dry_rain_mm)
 
   record <- data.frame(time = grid$time,
                        stage_m = stage,
@@ -2596,23 +2594,7 @@ if (is.null(record_skip)) {
 # The record's highest stage against the stage at the largest event's peak. A stage far above
 # every event found, at a time no event peaked, is more often a spike in the stage record
 # than an event: it then inflates the flow said to come from above the rating's top.
-stage_note <- NULL
-if (!is.null(stage) && length(stage) == length(grid$time) && nrow(floods) &&
-      any(is.finite(stage))) {
-  top_row <- which.max(stage)
-  biggest <- floods$peak_row[which.max(floods$peak_flow)]
-  at_biggest <- suppressWarnings(
-    max(stage[max(1, biggest - 4):min(length(stage), biggest + 4)], na.rm = TRUE))
-  in_a_flood <- any(top_row >= floods$flow_start & top_row <= floods$flow_end)
-  if (is.finite(at_biggest) && stage[top_row] > at_biggest + 0.3 && !in_a_flood) {
-    stage_note <- sprintf(paste("The record's highest stage, %.2f m at %s, is %.2f m above the",
-                                "largest event's peak (%.2f m) and in no event found: check the",
-                                "stage record there for a spike before trusting the flow said",
-                                "to come from above the rating's top."),
-                          stage[top_row], format(grid$time[top_row], "%Y-%m-%d %H:%M"),
-                          stage[top_row] - at_biggest, at_biggest)
-  }
-}
+stage_note <- pdmS7:::.rain_stage_note(stage, floods, grid$time)
 
 diagnosis <- balance_diagnosis(grid$time,
                                flow,
@@ -2826,40 +2808,17 @@ if (is.null(candidate_skip)) {
       }
     }
   }
-  shared_text <- if (is.null(gauging_uncertainty)) {
-    "the shared gauging error the gaugings state"
-  } else {
-    sprintf("a shared gauging error of %g%%", 100 * gauging_uncertainty)
-  }
-  band_label <- switch(if (is.null(band_source)) "none" else band_source,
-                       combined = paste("sampling and", shared_text),
-                       sampling = "sampling only: no shared gauging error given",
-                       "sampling (bootstrap)" = "sampling only, from the bootstrap",
-                       "none")
+  band_label <- pdmS7:::.rain_band_label(band_source, gauging_uncertainty)
   if (!is.null(lims)) {
-    band_curve <- data.frame(stage_m = hs,
-                             steps = n_at,
-                             lower_cms = lims$lower,
-                             median_cms = lims$median,
-                             upper_cms = lims$upper)
-    # How far a year's flow could be out from the rating alone, as shares of the volume.
-    if (!is.null(stage)) {
-      volume <- sum(n_at * lims$median, na.rm = TRUE)
-      rating_band_share <- c(min(sum(n_at * lims$lower, na.rm = TRUE) / volume - 1, 0),
-                             max(sum(n_at * lims$upper, na.rm = TRUE) / volume - 1, 0))
-    }
-    # The rating in force against the band, over the stages the gaugings cover, each stage
-    # weighted by its steps times its flow: its share of the flow.
-    if (!is.null(in_force_table)) {
-      band_curve$in_force_cms <- quietly(
-        reach.rate::apply_rating(in_force_table, data.frame(stage = hs))$discharge)
-      within_gauged <- hs >= gauged[1] & hs <= gauged[2]
-      band <- data.frame(stage_m = hs,
-                         weight = n_at * band_curve$in_force_cms,
-                         in_force_cms = band_curve$in_force_cms,
-                         lower_cms = lims$lower,
-                         upper_cms = lims$upper)[within_gauged, ]
-    }
+    summary_of_band <- pdmS7:::.rain_band_summary(
+      hs, n_at, lims, with_stage = !is.null(stage),
+      in_force_cms = if (!is.null(in_force_table)) {
+        quietly(reach.rate::apply_rating(in_force_table, data.frame(stage = hs))$discharge)
+      },
+      gauged = gauged)
+    band_curve <- summary_of_band$curve
+    rating_band_share <- summary_of_band$share
+    band <- summary_of_band$band
     fwrite(band_curve, file.path(candidate_folder, "candidate_band.csv"))
   }
 }

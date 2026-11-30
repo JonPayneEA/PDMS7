@@ -203,3 +203,35 @@ test_that("the radar by season's inputs", {
   expect_equal(c(seen$events$reference_mm, seen$events$radar_mm), c(5, 6))
   expect_equal(seen$missing_share, 0.125)
 })
+
+# Guards: the dry steps, the stage spike, the band's label and its shares, by hand
+test_that("where the balance fails: the pure steps", {
+  # A two-step window: sums NA, 0, 1, 1, 0, 0, so dry at steps 2, 5 and 6.
+  expect_identical(.rain_dry_steps(c(0, 0, 1, 0, 0, 0), step_hours = 1, dry_hours = 2,
+                                   dry_rain_mm = 0.5),
+                   c(FALSE, TRUE, FALSE, FALSE, TRUE, TRUE))
+  time <- as.POSIXct("2020-01-01", tz = "UTC") + 3600 * (0:19)
+  floods <- data.frame(peak_row = 5, peak_flow = 10, flow_start = 3, flow_end = 8)
+  stage <- rep(0.5, 20)
+  stage[5] <- 1
+  # The highest stage at the event's peak: no note. A spike of 1.5 m at step 15, outside the
+  # event and 0.5 m above its peak stage of 1 m: noted.
+  expect_null(.rain_stage_note(stage, floods, time))
+  stage[15] <- 1.5
+  expect_match(.rain_stage_note(stage, floods, time),
+               "highest stage, 1.50 m at 2020-01-01 14:00, is 0.50 m above")
+  expect_null(.rain_stage_note(NULL, floods, time))
+  expect_identical(.rain_band_label("combined", 0.03),
+                   "sampling and a shared gauging error of 3%")
+  expect_identical(.rain_band_label(NULL), "none")
+  # Stages 1 and 2 held 1 and 3 steps; median flows 1 and 2, so the record's volume is 7.
+  # Lower: 0.9 + 3 x 1.8 = 6.3, a share of -0.1; upper: 1.2 + 3 x 2.2 = 7.8, 7.8 / 7 - 1.
+  lims <- data.frame(lower = c(0.9, 1.8), median = c(1, 2), upper = c(1.2, 2.2))
+  b <- .rain_band_summary(c(1, 2), c(1, 3), lims, with_stage = TRUE, in_force_cms = c(1, 2),
+                          gauged = c(1, 1.5))
+  expect_equal(b$share, c(-0.1, 7.8 / 7 - 1))
+  # Only stage 1 lies within the gauged range: its weight is 1 step x 1 m3/s.
+  expect_equal(b$band$stage_m, 1)
+  expect_equal(b$band$weight, 1)
+  expect_null(.rain_band_summary(c(1, 2), c(1, 3), lims, with_stage = FALSE)$share)
+})
