@@ -9,7 +9,8 @@
 # Author:       pdmS7 contributors
 # Created:      2026-11-24
 # Tier:         1
-# Modified:     2026-11-29 - the PET checked against Oudin's estimate from the temperature
+# Modified:     2026-11-30 - the analysis moved into the package (R/rain_*.R), unchanged
+#               2026-11-29 - the PET checked against Oudin's estimate from the temperature
 #               2026-11-29 - where the flow's quality codes fall, by band and by year
 #               2026-11-29 - the catchment area that would close the balance's gap
 #               2026-11-29 - what each gauge adds: drop-one-gauge on the averages recommended
@@ -2560,114 +2561,23 @@ ranking <- data.frame(
   year_swing_pct = unname(year_swing)
 )
 
-# Two measures against the other series, since a catchment's true rain is never known: how
-# far a series' total sits from the median of all the series, and how far its lag sits from
-# their median lag. One series well apart from the rest is the likelier to be wrong; when
-# most of the series are poor, read these with care.
-med_total <- stats::median(ranking$rain_mm_per_year)
-ranking$total_apart_pct <- round(100 * abs(ranking$rain_mm_per_year - med_total) / med_total,
-                                 1)
-ranking$lag_apart_h <- abs(ranking$lag_h - stats::median(ranking$lag_h))
-
-# Each measure ranks the series, best first; the overall rank is the mean. Higher is better
-# for the response correlation, the event wins and the storm size correlation; lower for the
-# rest.
-better_low <- c("missing_pct", "balance_problem", "flagged_years", "double_mass_bend_pct",
-                "dry_events", "missed_events_pct", "event_ratio_spread", "total_apart_pct",
-                "lag_apart_h")
-better_high <- c("response_r", "event_wins", "storm_size_r")
-ranks <- cbind(sapply(better_low, function(m) rank(ranking[[m]], ties.method = "average")),
-               sapply(better_high, function(m) rank(-ranking[[m]], ties.method = "average")))
-if (is.null(dim(ranks))) ranks <- matrix(ranks, nrow = 1)
-ranking$mean_rank <- round(rowMeans(ranks), 2)
-ranking <- ranking[order(ranking$mean_rank), ]
-ranking$place <- seq_len(nrow(ranking))
-
-# How sure is the order? The events are drawn again at random, with replacement, 200 times, and
-# the event measures scored on each draw; the measures over the whole record (the balance, the
-# double-mass, the correlation, the totals) are kept as they are. A series' range is the places
-# it took in 90% of the draws. Series whose ranges overlap the leader's cannot be told apart
-# from it on this record.
-place_of <- function(tab) {
-  r <- cbind(sapply(better_low, function(m) rank(tab[[m]], ties.method = "average")),
-             sapply(better_high, function(m) rank(-tab[[m]], ties.method = "average")))
-  if (is.null(dim(r))) r <- matrix(r, nrow = 1)
-  rank(rowMeans(r), ties.method = "min")
-}
-order_r <- match(ranking$rain, names_r)
-events_r <- response$events
+# Two measures are set against the other series, since a catchment's true rain is never known:
+# how far a series' total sits from the median of all the series, and its lag from their median.
+# Each measure ranks the series and the overall rank is the mean. How sure is the order? The
+# events are drawn again at random, with replacement, 200 times, and the event measures scored
+# on each; the whole-record measures are kept. A series' range is the places it took in 90% of
+# the draws; series whose ranges overlap the leader's cannot be told apart from it on this
+# record. (.rain_rank(), R/rain_ranking.R.)
 draws <- 200
-old_seed <- if (exists(".Random.seed", envir = globalenv())) {
-  get(".Random.seed", envir = globalenv())
-}
-set.seed(1)
-places <- vapply(seq_len(draws), function(b) {
-  tab <- ranking
-  # The common events, drawn again: the events missed and the spread of their ratios.
-  if (nrow(floods) > 1) {
-    k <- sample.int(nrow(floods), replace = TRUE)
-    m_k <- missed_matrix(k)
-    tab$missed_events_pct <- missed_share_pct(m_k)[order_r]
-    tab$event_ratio_spread <- ratio_spread_of(k, m_k)[order_r]
-  }
-  # The largest events the quick response was judged on, drawn again: the wins, the storm
-  # sizes and the dry events.
-  if (nrow(events_r) > 1) {
-    j <- sample.int(nrow(events_r), replace = TRUE)
-    ev <- events_r[j, , drop = FALSE]
-    tab$event_wins <- vapply(tab$rain, function(n) sum(ev$winner == n, na.rm = TRUE), 0)
-    size <- if (!is.null(ev$quickflow_mm)) ev$quickflow_mm else ev$peak_flow
-    tab$storm_size_r <- vapply(tab$rain, function(n) {
-      depth <- ev[[paste0(n, ".rain_mm")]]
-      ok <- is.finite(depth) & is.finite(size)
-      if (is.null(depth) || sum(ok) < 3 || stats::sd(depth[ok]) == 0) {
-        0
-      } else {
-        stats::cor(depth[ok], size[ok])
-      }
-    }, 0)
-    tab$dry_events <- vapply(tab$rain, function(n) {
-      sum(vapply(strsplit(ev$dry, ";", fixed = TRUE), function(d) n %in% d, logical(1)))
-    }, 0)
-  }
-  # Missing values rank last, as they would count against a series.
-  for (m in c(better_low, better_high)) {
-    tab[[m]][!is.finite(tab[[m]])] <- if (m %in% better_low) Inf else -Inf
-  }
-  place_of(tab)
-}, numeric(nrow(ranking)))
-if (!is.null(old_seed)) assign(".Random.seed", old_seed, envir = globalenv())
-if (is.null(dim(places))) places <- matrix(places, nrow = 1)
-ranking$place_low <- apply(places, 1, stats::quantile, 0.05, type = 1)
-ranking$place_high <- apply(places, 1, stats::quantile, 0.95, type = 1)
-ranking$apart_from_best <- ranking$place_low > ranking$place_high[1]
+ranking <- pdmS7:::.rain_rank(ranking, response$events, nrow(floods), function(k) {
+  m_k <- missed_matrix(k)
+  list(missed_pct = missed_share_pct(m_k), ratio_spread = ratio_spread_of(k, m_k))
+}, draws)
 fwrite(ranking, file.path(output_folder, "rain_ranking.csv"))
 
 # Plain-English warnings for each series.
 warnings_for <- function(i) {
-  x <- ranking[i, ]
-  c(if (x$runoff_ratio > 1) "more flow than rain: it under-catches or misses storms",
-    if (x$loss_over_pet > 1) "losses beyond what evaporation can take: too much rain",
-    if (x$double_mass_bend_pct > 2) {
-      sprintf("it bends %.0f%% from the other series", x$double_mass_bend_pct)
-    },
-    if (x$lag_h < 0) "the river rises before its rain: check its clock",
-    if (x$dry_events > 1) sprintf("%d events it saw almost no rain for", x$dry_events),
-    if (x$missed_events_pct > 5) {
-      sprintf("it missed %.0f%% of the events scored (under %.0f%% of the median series' rain, or less than the quick flow)",
-              x$missed_events_pct, 100 * missed_share)
-    },
-    if (x$year_swing_pct > 5) {
-      sprintf("its rain against the others' moves %.0f points from year to year (%s): check its record then",
-              x$year_swing_pct, year_swing_where[[x$rain]])
-    },
-    if (x$missing_pct > 5) sprintf("%.0f%% of its record is missing", x$missing_pct),
-    if (x$total_apart_pct > 10) {
-      sprintf("its total is %.0f%% from the median of the series", x$total_apart_pct)
-    },
-    if (x$lag_apart_h >= 1) {
-      sprintf("its lag is %g h from the others': check its clock", x$lag_apart_h)
-    })
+  pdmS7:::.rain_warnings(ranking[i, ], missed_share, year_swing_where)
 }
 lags <- stats::setNames(ranking$lag_h, ranking$rain)
 best <- ranking$rain[1]
@@ -2679,81 +2589,18 @@ best <- ranking$rain[1]
 # model the same rain); and the best radar-based one, if not among them, when its range of
 # places reaches the leader's. Single gauges are left out: a catchment average almost always
 # serves the model better, and a gauge that ranks well is better used to check an average.
-averages_ranked <- ranking$rain[ranking$rain %in% names(built)]
-near_copy <- function(a, b) {
-  ok <- common & is.finite(rains[[a]]) & is.finite(rains[[b]])
-  if (sum(ok) < 10) return(FALSE)
-  stats::cor(rains[[a]][ok], rains[[b]][ok]) > 0.995 &&
-    abs(sum(rains[[a]][ok]) / sum(rains[[b]][ok]) - 1) < 0.02
-}
-chosen <- character(0)
-reasons <- character(0)
-for (n in averages_ranked) {
-  copy_of <- Filter(function(m) near_copy(n, m), chosen)
-  if (length(copy_of)) next
-  chosen <- c(chosen, n)
-  reasons <- c(reasons, if (length(chosen) == 1) {
-    "first by the data"
-  } else {
-    "next by the data, and not a near-copy of those above it"
-  })
-  if (length(chosen) == 3) break
-}
-radar_ranked <- intersect(averages_ranked,
-                          c("multiquadric_h19", "ked_h19", "h19_bias", "h19_season", "h19"))
-if (length(radar_ranked) && !any(radar_ranked %in% chosen)) {
-  r <- radar_ranked[1]
-  if (ranking$place_low[ranking$rain == r] <= ranking$place_high[1]) {
-    chosen <- c(chosen, r)
-    reasons <- c(reasons, "the best radar-based series; its range of places reaches the first's")
-  }
-}
 # And the catchment average that missed fewest storms, if none chosen so far missed as few:
 # the model cannot make an event it was given no rain for, whatever the ranking says. Its
 # misses are counted with every series scaled to the same total, so a series that reads high
-# does not win this for that alone; one that fails the balance is said so.
-missed_of_average <- stats::setNames(flood_table$missed_pct, names_r)[averages_ranked]
-fewest_missed <- names(which.min(missed_of_average))
-if (length(fewest_missed) && !fewest_missed %in% chosen &&
-      missed_of_average[[fewest_missed]] < min(missed_of_average[chosen], Inf)) {
-  i_fm <- match(fewest_missed, names_r)
-  i_first <- match(chosen[1], names_r)
-  chosen <- c(chosen, fewest_missed)
-  reasons <- c(reasons, paste0(
-    sprintf("fewest events missed among the averages: %.0f%% (%s in 90%% of draws), against %.0f%% for %s",
-            missed_pct[i_fm], flood_table$missed_pct_90[i_fm], missed_pct[i_first], chosen[1]),
-    if (ranking$balance_problem[ranking$rain == fewest_missed] > 0) {
-      "; its total fails the water balance, so check its scale before calibrating"
-    } else {
-      ""
-    }))
-}
-# The rain_error for each, from the weights where they were worked out; a radar-based series
-# has none of its own, so the first gauge average's is the place to start.
-error_of <- function(n) {
-  if (weights_done && n %in% weights_table$rain) {
-    weights_table$suggested_rain_error[weights_table$rain == n]
-  } else {
-    NA_real_
-  }
-}
-recommended <- data.frame(series = chosen,
-                          place = ranking$place[match(chosen, ranking$rain)],
-                          places_90pct = sprintf("%d to %d",
-                                                 ranking$place_low[match(chosen, ranking$rain)],
-                                                 ranking$place_high[match(chosen, ranking$rain)]),
-                          rain_error = vapply(chosen, error_of, 0),
-                          file = file.path("catchment_rain", paste0(chosen, ".csv")),
-                          why = reasons,
-                          row.names = NULL)
-# For a radar-based series, the rain_error of the best gauge average to start from.
-fallback_error <- if (weights_done) {
-  first_weighted <- intersect(ranking$rain, weights_table$rain)[1]
-  weights_table$suggested_rain_error[weights_table$rain == first_weighted]
-} else {
-  NA_real_
-}
-if (!length(fallback_error)) fallback_error <- NA_real_
+# does not win this for that alone; one that fails the balance is said so. The rain_error for
+# each comes from the weights where they were worked out; a radar-based series has none of its
+# own, so the first gauge average's is the place to start. (.rain_recommend().)
+chosen_series <- pdmS7:::.rain_recommend(ranking, rains, common, names(built),
+                                         flood_table$missed_pct, flood_table$missed_pct_90,
+                                         names_r, if (weights_done) weights_table)
+recommended <- chosen_series$recommended
+averages_ranked <- chosen_series$averages_ranked
+fallback_error <- chosen_series$fallback_error
 fwrite(recommended, file.path(output_folder, "recommended_for_calibration.csv"))
 
 # ---- What each gauge adds ----------------------------------------------------------------
@@ -3609,41 +3456,14 @@ if (!is.finite(handoff_error)) handoff_error <- fallback_error
 # The events that series missed (the model cannot make an event it was given no rain for), from
 # the start of the rain to the end of the flow; and the flow off the applied rating, from the
 # record check. Flow above the top of the rating is uncertain, not wrong, and is not masked.
-first_series <- match(recommended$series[1], names_r)
-missed_rows <- which(missed_all$missed[, first_series])
-handoff_mask <- rbind(
-  if (length(missed_rows)) {
-    data.frame(from = grid$time[floods$rain_start[missed_rows]],
-               to = grid$time[floods$flow_end[missed_rows]],
-               reason = sprintf("an event %s missed", recommended$series[1]))
-  },
-  if (!is.null(record_check) && nrow(record_check$off_curve)) {
-    data.frame(from = record_check$off_curve$start, to = record_check$off_curve$end,
-               reason = "flow off the applied rating")
-  })
+handoff_mask <- pdmS7:::.rain_handoff_mask(
+  recommended$series[1], missed_all$missed[, match(recommended$series[1], names_r)], floods,
+  grid$time, record_check)
 # The rating's band, as shares of the flow, for the peak tolerance: the candidate rating's band
 # from the gaugings, the best estimate here of how far the rated flow may be from the true flow.
-handoff_band <- NULL
-handoff_band_source <- NULL
-if (!is.null(band_curve)) {
-  ok <- is.finite(band_curve$median_cms) & band_curve$median_cms > 0 &
-    is.finite(band_curve$lower_cms) & is.finite(band_curve$upper_cms)
-  if (any(ok)) {
-    b <- band_curve[ok, ]
-    handoff_band <- data.frame(q = b$median_cms,
-                               lower = pmin(b$lower_cms / b$median_cms - 1, 0),
-                               upper = pmax(b$upper_cms / b$median_cms - 1, 0))
-    handoff_band <- handoff_band[!duplicated(handoff_band$q), ]
-    handoff_band <- handoff_band[order(handoff_band$q), ]
-    # Fifty flows are plenty: peak_band() interpolates between them on log flow.
-    if (nrow(handoff_band) > 50) {
-      handoff_band <- handoff_band[unique(round(seq(1, nrow(handoff_band), length.out = 50))), ]
-    }
-    handoff_band_source <- sprintf(paste("the candidate rating's 95%% band from the gaugings",
-                                         "(%s), candidate_rating/candidate_band.csv"),
-                                   band_label)
-  }
-}
+handoff_rating <- pdmS7:::.rain_handoff_band(band_curve, band_label)
+handoff_band <- handoff_rating$band
+handoff_band_source <- handoff_rating$source
 write_calibration_inputs(file.path(output_folder, "calibration_inputs.yml"),
                          rain = stats::setNames(recommended$file, recommended$series),
                          period = c(period_from, period_to),

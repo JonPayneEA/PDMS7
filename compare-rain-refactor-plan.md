@@ -1,7 +1,7 @@
 # compare_rain.R into functions: plan
 
-Status: proposed 2026-11-30, for approval before code. This covers phase 2 of the refactor
-agreed with `rain.yml` (phase 1, 0.53.0). Phase 3, `compare_rain(settings)`, is sketched at
+Status: agreed 2026-11-30, with the three recommendations taken and three PRs in place of
+six. This covers phase 2 of the refactor agreed with `rain.yml` (phase 1, 0.53.0). Phase 3, `compare_rain(settings)`, is sketched at
 the end.
 
 ## Why
@@ -79,16 +79,18 @@ holds.
 
 ## Order of work
 
-Six PRs, each releasable alone, riskiest logic first while the harness diff is freshest:
+Three PRs, each releasable alone, each with one commit per section, so a change the harness
+diff finds can be traced to its section:
 
-1. **0.67.0:** the ranking, the recommendation and the hand-off. These are the most
-   consequential decisions and the most testable.
-2. **0.68.0:** checks 1 to 7b.
-3. **0.69.0:** the long-term average and the catchment averages.
-4. **0.70.0:** the balance failure, what each gauge adds, and the radar by season.
-5. **0.71.0:** the inputs, the gauge download and the radar. These touch files and
-   restricted data, so their tests use synthetic NetCDF only.
-6. **0.72.0:** the report and the plots. After this the script is a sequence of calls.
+1. **0.67.0, the analysis:** the ranking, the recommendation and the hand-off; checks 1 to
+   7b; where the balance fails, what each gauge adds and the radar by season. Pure
+   computation, and where most of the new hand-worked tests go.
+2. **0.68.0, the data in:** the inputs, the gauge download, the long-term average, the
+   catchment averages and the radar. These touch files and restricted data, so their tests use
+   synthetic files only.
+3. **0.69.0, the report, the plots and phase 3:** after the report and plots move, the script
+   is a sequence of calls, and `compare_rain(settings)` follows in the same PR, after a short
+   note on its results object.
 
 ## Phase 3, in outline
 
@@ -109,11 +111,8 @@ when phase 2 is done.
   gaugings run in either site: the restricted and licensed data are not here. Those sections
   rest on their committed tests and on synthetic files.
 
-## Decisions wanted
+## Decisions
 
-1. Keep the compute functions internal in phase 2, and choose exports in phase 3
-   (recommended); or export as they are made.
-2. Prove no change with the local harness diff, reported in each PR but not committed
-   (recommended, to keep to CLAUDE.md's rule on expected values); or also commit a structural
-   end-to-end test that checks the output files exist and parse.
-3. The order above, ranking first (recommended); or inputs first, following the script.
+1. The compute functions stay internal in phase 2; phase 3 chooses the exports.
+2. No change is proved by the local harness diff, reported in each PR and not committed.
+3. The analysis first.
