@@ -29,8 +29,14 @@ system.file("examples", c("rain.yml", "site.yml", "basin.yml"), package = "pdmS7
 ```
 
 This article shows how the files are read, how they connect, and what each key does. The
-script `system.file("examples", "settings_files.R", package = "pdmS7")` runs the same steps,
-for you to run line by line in RStudio.
+script `system.file("examples", "settings_files.R", package = "pdmS7")` goes further, block by
+block in RStudio and commented throughout. On the practice catchment, it:
+
+1. compares the rain;
+2. calibrates the catchment as a site with `calibrate_site.R`, the checks first;
+3. calibrates it again as a basin with [calibrate_batch()].
+
+It takes about three minutes.
 
 ## One way of working
 
