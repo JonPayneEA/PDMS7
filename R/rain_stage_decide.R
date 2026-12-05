@@ -13,7 +13,7 @@
 # Dependencies: data.table, stats, graphics, grDevices
 # ============================================================ #
 
-# The third stage of compare_rain(): the decisions, and calibration_inputs.yml.
+# The third stage of compare_rain(): the decisions, and handoff.yml.
 .rain_stage_decide <- function(ctx) {
   list2env(ctx, environment())
 
@@ -53,7 +53,7 @@
     m_k <- missed_matrix(k)
     list(missed_pct = missed_share_pct(m_k), ratio_spread = ratio_spread_of(k, m_k))
   }, draws)
-  data.table::fwrite(ranking, file.path(output_folder, "rain_ranking.csv"))
+  data.table::fwrite(ranking, .rain_out(output_folder, "rain_ranking.csv"))
 
   # Plain-English warnings for each series.
   warnings_for <- function(i) {
@@ -81,7 +81,7 @@
   recommended <- chosen_series$recommended
   averages_ranked <- chosen_series$averages_ranked
   fallback_error <- chosen_series$fallback_error
-  data.table::fwrite(recommended, file.path(output_folder, "recommended_for_calibration.csv"))
+  data.table::fwrite(recommended, .rain_out(output_folder, "recommended_for_calibration.csv"))
 
   # ---- What each gauge adds ----------------------------------------------------------------
 
@@ -117,7 +117,7 @@
       say("  %s", influence_note)
     }
     if (!is.null(influence) && nrow(influence)) {
-      data.table::fwrite(influence, file.path(output_folder, "drop_one_gauge.csv"))
+      data.table::fwrite(influence, .rain_out(output_folder, "drop_one_gauge.csv"))
       say("  %s, in %.0f s", paste(sprintf("%s %s %s", influence$gauge, influence$verdict,
                                            influence$average), collapse = "; "),
           influence_seconds)
@@ -158,8 +158,8 @@
     radar_season <- .rain_radar_season(rains, season_reference,
                                                if (radar_done) pairs_rg, grid$time, step_hours,
                                                floods, event_rain)
-    data.table::fwrite(radar_season$seasons, file.path(output_folder, "radar_by_season.csv"))
-    data.table::fwrite(radar_season$monthly, file.path(output_folder, "radar_by_month.csv"))
+    data.table::fwrite(radar_season$seasons, .rain_out(output_folder, "radar_by_season.csv"))
+    data.table::fwrite(radar_season$monthly, .rain_out(output_folder, "radar_by_month.csv"))
     say("  radar: %s", radar_season$verdict)
   }
 
@@ -167,7 +167,7 @@
 
   say("Where the balance fails")
   # The plots of this section are drawn afresh, or not at all: none is left from an earlier run.
-  unlink(file.path(output_folder, c("record_curves.png", "balance_years.png",
+  unlink(.rain_out(output_folder, c("record_curves.png", "balance_years.png",
                                     "flood_ratio_vs_rain.png", "candidate_band.png")))
   # The balance is worked out for the series recommended first. The rain's spread is taken over
   # the catchment averages, not the single gauges, which differ from each other for good reason.
@@ -257,7 +257,7 @@
         gaugings_vs_rating$rating <- in_force
         data.table::fwrite(compared$gaugings[, c("observation_time", "stage_m", "discharge_cms",
                                      "discharge_predicted_cms", "residual_pct", "within_tol")],
-               file.path(output_folder, "gaugings_vs_rating.csv"))
+               .rain_out(output_folder, "gaugings_vs_rating.csv"))
       }
     }
 
@@ -281,10 +281,10 @@
     if (!is.null(record_check)) {
       checks <- as.data.frame(reach.rate::assessment_checks(record_check$assessment))
       data.table::fwrite(checks[, c("check_id", "status", "message")],
-             file.path(output_folder, "record_checks.csv"))
-      data.table::fwrite(record_check$periods, file.path(output_folder, "record_periods.csv"))
-      data.table::fwrite(record_check$revisions, file.path(output_folder, "record_revisions.csv"))
-      data.table::fwrite(record_check$off_curve, file.path(output_folder, "record_off_curve.csv"))
+             .rain_out(output_folder, "record_checks.csv"))
+      data.table::fwrite(record_check$periods, .rain_out(output_folder, "record_periods.csv"))
+      data.table::fwrite(record_check$revisions, .rain_out(output_folder, "record_revisions.csv"))
+      data.table::fwrite(record_check$off_curve, .rain_out(output_folder, "record_off_curve.csv"))
 
       # HOW TO READ record_curves.png: inst/notes/rain_comparison_plots.R
       if (nrow(record_check$periods) > 1 || nrow(record_check$off_curve) > 0) {
@@ -307,16 +307,16 @@
                                  reference = reference_rain,
                                  water_year_start = year_start_month,
                                  record_check = record_check)
-  data.table::fwrite(diagnosis$suspects, file.path(output_folder, "balance_diagnosis.csv"))
-  data.table::fwrite(diagnosis$gap, file.path(output_folder, "balance_gap.csv"))
-  data.table::fwrite(diagnosis$floods, file.path(output_folder, "balance_floods.csv"))
+  data.table::fwrite(diagnosis$suspects, .rain_out(output_folder, "balance_diagnosis.csv"))
+  data.table::fwrite(diagnosis$gap, .rain_out(output_folder, "balance_gap.csv"))
+  data.table::fwrite(diagnosis$floods, .rain_out(output_folder, "balance_floods.csv"))
 
   # Whether the rating needs more work, and which: a candidate rating from the gaugings, more
   # gaugings, a question for the hydrometry team, or nothing.
   follow_up <- rating_follow_up(diagnosis,
                                 record_check = record_check,
                                 gaugings = gaugings_vs_rating)
-  data.table::fwrite(follow_up$findings, file.path(output_folder, "rating_follow_up.csv"))
+  data.table::fwrite(follow_up$findings, .rain_out(output_folder, "rating_follow_up.csv"))
   say("  rating: %s", follow_up$verdict)
 
   # The candidate rating: fitted from the gaugings at the breakpoints of the rating in force (as
@@ -491,14 +491,14 @@
                                      water_year_start = year_start_month,
                                      record_check = record_check,
                                      rating_band = rating_band_share)
-      data.table::fwrite(diagnosis$suspects, file.path(output_folder, "balance_diagnosis.csv"))
-      data.table::fwrite(diagnosis$gap, file.path(output_folder, "balance_gap.csv"))
+      data.table::fwrite(diagnosis$suspects, .rain_out(output_folder, "balance_diagnosis.csv"))
+      data.table::fwrite(diagnosis$gap, .rain_out(output_folder, "balance_gap.csv"))
     }
     follow_up <- rating_follow_up(diagnosis,
                                   record_check = record_check,
                                   gaugings = gaugings_vs_rating,
                                   band = band)
-    data.table::fwrite(follow_up$findings, file.path(output_folder, "rating_follow_up.csv"))
+    data.table::fwrite(follow_up$findings, .rain_out(output_folder, "rating_follow_up.csv"))
     say("  rating, with the candidate's band: %s", follow_up$verdict)
   }
 
@@ -617,7 +617,7 @@
 
   # ---- The hand-off to calibration -----------------------------------------------------------
 
-  # calibration_inputs.yml: the series recommended, in order, the first to calibrate on; its
+  # handoff.yml: the series recommended, in order, the first to calibrate on; its
   # rain error; and what a calibration on it should know. A site's site.yml names this folder
   # (rain_comparison:) and calibrate_site.R reads it, repeating the warnings at its start.
   # The rainfall factor: whether calibration should search it, and over what range, from the
@@ -696,7 +696,7 @@
   handoff_rating <- .rain_handoff_band(band_curve, band_label)
   handoff_band <- handoff_rating$band
   handoff_band_source <- handoff_rating$source
-  write_calibration_inputs(file.path(output_folder, "calibration_inputs.yml"),
+  write_calibration_inputs(file.path(output_folder, "handoff.yml"),
                            rain = stats::setNames(recommended$file, recommended$series),
                            period = c(period_from, period_to),
                            step_hours = step_hours,
@@ -707,7 +707,11 @@
                            mask = handoff_mask,
                            rating_band = handoff_band,
                            rating_band_source = handoff_band_source,
-                           rainfall_factor = fc_choice)
+                           rainfall_factor = fc_choice,
+                           module = .module_record("1_rain", sprintf(
+                             "%s recommended; %d warning%s", recommended$series[1],
+                             length(handoff_warnings),
+                             if (length(handoff_warnings) == 1) "" else "s")))
 
   # The ranking and the weights in the console too.
   print(ranking[, c("rain", "mean_rank", "runoff_ratio", "total_apart_pct", "response_r",

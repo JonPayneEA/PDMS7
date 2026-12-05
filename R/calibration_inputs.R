@@ -1,26 +1,27 @@
 # ============================================================ #
 # Tool:         calibration_inputs
-# Description:  The hand-off from the rain comparison to calibration: compare_rain.R writes
-#               calibration_inputs.yml (the rain series recommended, the rain error to start
+# Description:  The hand-off from the rain comparison to calibration: compare_rain() writes
+#               handoff.yml in 1_rain (calibration_inputs.yml before pdmS7 0.72.0: the rain
+#               series recommended, the rain error to start
 #               from, the period judged and the warnings a calibration should carry), and
 #               read_site_settings() reads it when site.yml names the comparison's folder
 # Flode Module: standalone; target reach.forcing
 # Author:       pdmS7 contributors
 # Created:      2026-11-28
 # Tier:         1
-# Inputs:       The recommended series and their files; or a calibration_inputs.yml
-# Outputs:      calibration_inputs.yml; or a pdm_calibration_inputs list, paths made absolute
+# Inputs:       The recommended series and their files; or a handoff.yml
+# Outputs:      handoff.yml; or a pdm_calibration_inputs list, paths made absolute
 # Dependencies: yaml
 # ============================================================ #
 
 #' Write the rain comparison's hand-off to calibration
 #'
-#' Writes `calibration_inputs.yml`, which `read_site_settings()` reads when a site's settings
-#' name the comparison's folder (`rain_comparison:`). `compare_rain.R` calls it at the end of
-#' every run; it is exported so the file can be written from other work too.
+#' Writes the rain module's `handoff.yml`, which `read_site_settings()` reads when a site's
+#' settings name the comparison's folder (`rain_comparison:`), or find `1_rain` beside them.
+#' [compare_rain()] calls it at the end of every run; it is exported so the file can be written
+#' from other work too. Before pdmS7 0.72.0 the file was called `calibration_inputs.yml`.
 #'
-#' @param path The file to write, normally `calibration_inputs.yml` in the comparison's
-#'   output folder.
+#' @param path The file to write, normally `handoff.yml` in the comparison's output folder.
 #' @param rain The recommended rain series, in order: a named character vector of files,
 #'   relative to the folder `path` is in. The first is the one to calibrate on.
 #' @param period The period the series were judged over: two dates, from (inclusive) and to
@@ -38,18 +39,21 @@
 #' @param rating_band_source Where the band came from, recorded beside it.
 #' @param rainfall_factor `NULL`, or the rainfall factor's decision from [fc_range()]: its
 #'   `decision`, `range` (`NULL` when fixed), `reason` and `review`.
+#' @param module `NULL`, or the module's record of its run, for [catchment_status()]: a list
+#'   of `name`, `run`, `pdmS7`, `headline` and, optionally, `read` (the checksums of the
+#'   hand-offs it read).
 #' @return `path`, invisibly.
 #' @export
 #' @examples
-#' f <- file.path(tempdir(), "calibration_inputs.yml")
-#' write_calibration_inputs(f, c(thiessen = "catchment_rain/thiessen.csv"),
+#' f <- file.path(tempdir(), "handoff.yml")
+#' write_calibration_inputs(f, c(thiessen = "series/thiessen.csv"),
 #'                          period = c("2015-10-01", "2024-10-01"), step_hours = 0.25,
 #'                          rain_error = 0.12)
 #' cat(readLines(f), sep = "\n")
 write_calibration_inputs <- function(path, rain, period, step_hours, rain_error = NA_real_,
                                      warnings = character(0), made_by = "pdmS7", mask = NULL,
                                      rating_band = NULL, rating_band_source = NULL,
-                                     rainfall_factor = NULL) {
+                                     rainfall_factor = NULL, module = NULL) {
   .check(is.character(path) && length(path) == 1 && nzchar(path), "path must be one file")
   .check(is.character(rain) && length(rain) >= 1 && !is.null(names(rain)) &&
            all(nzchar(names(rain))) && !anyNA(rain) && !anyDuplicated(names(rain)),
@@ -66,10 +70,13 @@ write_calibration_inputs <- function(path, rain, period, step_hours, rain_error 
   .check(is.null(rating_band) ||
            (is.data.frame(rating_band) && all(c("q", "lower", "upper") %in% names(rating_band))),
          "rating_band must be a data frame of q, lower and upper")
+  .check(is.null(module) || (is.list(module) && is.character(module$name)),
+         "module must be NULL or a module's record, a list with its name")
   stamp <- function(x) {
     if (inherits(x, "POSIXct")) format(x, "%Y-%m-%d %H:%M", tz = "UTC") else as.character(x)
   }
   out <- list(
+    module = module,
     made_by = as.character(made_by),
     made_on = format(Sys.Date()),
     period = as.character(period),
@@ -100,11 +107,11 @@ write_calibration_inputs <- function(path, rain, period, step_hours, rain_error 
                             upper = as.numeric(rating_band$upper))
   }
   header <- c(
-    "# The rain comparison's hand-off to calibration, written by compare_rain.R.",
-    "# Name its folder in a site's site.yml (rain_comparison: ...) and calibrate_site.R takes",
-    "# its rain from here: the first series calibrates, the others are compared. Paths are",
-    "# relative to this file's folder. Edit the comparison's rain.yml and run it again rather",
-    "# than this file.")
+    "# The rain comparison's hand-off to calibration, written by compare_rain().",
+    "# A site.yml beside this folder (in the catchment's folder), or naming it",
+    "# (rain_comparison: ...), takes its rain from here: the first series calibrates, the",
+    "# others are compared. Paths are relative to this file's folder. Edit rain.yml and run",
+    "# the comparison again rather than this file.")
   tmp <- tempfile(fileext = ".yml")
   writeLines(c(header, yaml::as.yaml(out, indent.mapping.sequence = TRUE)), tmp)
   ok <- file.copy(tmp, path, overwrite = TRUE)
@@ -115,12 +122,15 @@ write_calibration_inputs <- function(path, rain, period, step_hours, rain_error 
 
 #' Read the rain comparison's hand-off to calibration
 #'
-#' Reads `calibration_inputs.yml`, as [write_calibration_inputs()] writes it, and checks that
-#' every rain file it names is there. `read_site_settings()` calls it when a site's settings
-#' name the comparison's folder.
+#' Reads the rain module's `handoff.yml`, as [write_calibration_inputs()] writes it, and checks
+#' that every rain file it names is there. `read_site_settings()` calls it when a site's
+#' settings name the comparison's folder. A folder from before pdmS7 0.72.0, with
+#' `calibration_inputs.yml` in place of `handoff.yml`, is read the same way.
 #'
-#' @param x The file, or the folder it is in (the comparison's output folder).
-#' @return A `pdm_calibration_inputs` list: `file`, `made_by`, `made_on`, `period`,
+#' @param x The file, or the folder it is in (the comparison's output folder, such as a
+#'   catchment's `1_rain`).
+#' @return A `pdm_calibration_inputs` list: `file`, `module` (the run's record, or `NULL`),
+#'   `made_by`, `made_on`, `period`,
 #'   `step_hours`, `rain` (a named list of absolute paths, the first to calibrate on),
 #'   `rain_error` (`NA` if none), `warnings` (text, possibly empty), `mask` (a data frame of
 #'   `from`, `to` and `reason`, or `NULL`), `rating_band` (a data frame of `q`, `lower` and
@@ -128,19 +138,25 @@ write_calibration_inputs <- function(path, rain, period, step_hours, rain_error 
 #'   [fc_range()], or `NULL`).
 #' @export
 #' @examples
-#' folder <- file.path(tempdir(), "rain_comparison")
-#' dir.create(file.path(folder, "catchment_rain"), recursive = TRUE, showWarnings = FALSE)
-#' writeLines("time,value", file.path(folder, "catchment_rain", "thiessen.csv"))
-#' write_calibration_inputs(file.path(folder, "calibration_inputs.yml"),
-#'                          c(thiessen = "catchment_rain/thiessen.csv"),
+#' folder <- file.path(tempdir(), "My_River", "1_rain")
+#' dir.create(file.path(folder, "series"), recursive = TRUE, showWarnings = FALSE)
+#' writeLines("time,value", file.path(folder, "series", "thiessen.csv"))
+#' write_calibration_inputs(file.path(folder, "handoff.yml"),
+#'                          c(thiessen = "series/thiessen.csv"),
 #'                          period = c("2015-10-01", "2024-10-01"), step_hours = 0.25)
 #' read_calibration_inputs(folder)
 read_calibration_inputs <- function(x) {
   .check(is.character(x) && length(x) == 1 && nzchar(x), "x must be one file or folder")
-  file <- if (dir.exists(x)) file.path(x, "calibration_inputs.yml") else x
+  file <- if (dir.exists(x)) {
+    # handoff.yml since pdmS7 0.72.0; calibration_inputs.yml in a folder written before.
+    candidates <- file.path(x, c("handoff.yml", "calibration_inputs.yml"))
+    c(candidates[file.exists(candidates)], candidates[1])[1]
+  } else {
+    x
+  }
   .check(file.exists(file),
-         paste0("No calibration_inputs.yml at ", file, ": run compare_rain.R (pdmS7 0.55.0 or ",
-                "later) to write it, or give the folder it wrote"))
+         paste0("No handoff.yml at ", file, ": run compare_rain() to write it, or give the ",
+                "folder it wrote"))
   raw <- yaml::read_yaml(file)
   home <- dirname(normalizePath(file))
   .check(is.list(raw) && is.list(raw$rain) && length(raw$rain) >= 1 && !is.null(names(raw$rain)),
@@ -157,6 +173,7 @@ read_calibration_inputs <- function(x) {
   step <- suppressWarnings(as.numeric(raw$step_hours))
   .check(length(step) == 1 && is.finite(step) && step > 0, paste(file, "gives no step_hours"))
   structure(list(file = normalizePath(file),
+                 module = raw$module,
                  made_by = as.character(if (is.null(raw$made_by)) "" else raw$made_by),
                  made_on = as.character(if (is.null(raw$made_on)) "" else raw$made_on),
                  period = as.character(unlist(raw$period)),

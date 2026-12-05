@@ -120,7 +120,7 @@ file.copy(system.file("examples", "basin.yml", package = "pdmS7"), "B01/basin.ym
 | `mask_periods`, `mask_quality` | Flow known to be wrong, left out of the scores: periods given by hand, and quality codes in a `quality` column of `flow.csv`. Never a flow for being high |
 | `forecast_use`, `peak_tolerance`, `peak_tolerance_cap` | Whether errors inside the rating's band count at the peaks; only where the forecasts feed a model with its own hydraulics, by default |
 | `rating_band` | The rating's band, a CSV of `q`, `lower` and `upper`, when no rain comparison gives one |
-| `rain_comparison` | The output folder of `compare_rain.R` for this catchment: its mask, rating band and rainfall factor are used, and its warnings go to the review |
+| `rain_comparison` | The output folder of `compare_rain()` for this catchment (its `1_rain`): its mask, rating band and rainfall factor are used, and its warnings go to the review |
 | `rainfall_factor`, `choices` | The rainfall factor fixed, searched over a range, or taken from the comparison (`auto`); `choices: auto` takes every automatic choice a key leaves unset |
 
 A rain comparison judges one series: the one it recommends first. A batch takes its rain from

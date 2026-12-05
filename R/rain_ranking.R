@@ -207,7 +207,7 @@
                             places_90pct = sprintf("%d to %d", ranking$place_low[at],
                                                    ranking$place_high[at]),
                             rain_error = vapply(chosen, error_of, 0),
-                            file = file.path("catchment_rain", paste0(chosen, ".csv")),
+                            file = file.path("series", paste0(chosen, ".csv")),
                             why = reasons,
                             row.names = NULL)
   # A radar-based series has no rain_error of its own: the best gauge average's to start from.

@@ -28,6 +28,9 @@
 #' and Church Green's funnel is blocked from October to December 2011, so it records no rain
 #' then. The data are made up, so the folder can be shared and run anywhere.
 #'
+#' The comparison writes to `1_rain` in the folder, the rain module of a catchment's folder
+#' (see [new_catchment()]).
+#'
 #' ```r
 #' library(pdmS7)
 #' settings_file <- new_rain_site("Practice rain", practice = TRUE)
@@ -38,7 +41,8 @@
 #' @param folder The folder to set up; made if it does not exist.
 #' @param practice `TRUE` for made-up data and settings, ready to run.
 #' @return The path of the settings file, invisibly.
-#' @seealso [compare_rain()], [new_site()] for calibrating a site
+#' @seealso [new_catchment()], which makes `site.yml` too, for the whole catchment's folder;
+#'   [compare_rain()]
 #' @export
 #' @examples
 #' settings_file <- new_rain_site(file.path(tempdir(), "my_catchment"))
@@ -47,6 +51,24 @@ new_rain_site <- function(folder, practice = FALSE) {
   .check(is.character(folder) && length(folder) == 1 && nzchar(folder),
          "folder must be the path of one folder")
   .check(isTRUE(practice) || isFALSE(practice), "practice must be TRUE or FALSE")
+  made <- .write_rain_site(folder, practice)
+  if (length(made$kept)) {
+    message("Kept as they were (new_rain_site() never overwrites): ",
+            paste(basename(made$kept), collapse = ", "))
+  }
+  message("Set up ", normalizePath(folder), ". Next:\n",
+          if (!practice) {
+            paste0("  1. Put the data in ", file.path(folder, "data"),
+                   " (README.txt there says what).\n",
+                   "  2. Fill in section 1 of ", made$file, ".\n")
+          },
+          "  x <- compare_rain(\"", made$file, "\")")
+  invisible(made$file)
+}
+
+# rain.yml and the data folder, for new_rain_site() and new_catchment(): the settings file's
+# path, and the files kept because they were there already.
+.write_rain_site <- function(folder, practice) {
   data_dir <- file.path(folder, "data")
   dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
   settings_file <- file.path(folder, "rain.yml")
@@ -112,17 +134,7 @@ new_rain_site <- function(folder, practice = FALSE) {
       "or given as files of your own, one a gauge, mm per step."))
   }
   write_new(settings_file, template)
-  if (length(kept)) {
-    message("Kept as they were (new_rain_site() never overwrites): ",
-            paste(basename(kept), collapse = ", "))
-  }
-  message("Set up ", normalizePath(folder), ". Next:\n",
-          if (!practice) {
-            paste0("  1. Put the data in ", data_dir, " (README.txt there says what).\n",
-                   "  2. Fill in section 1 of ", settings_file, ".\n")
-          },
-          "  x <- compare_rain(\"", settings_file, "\")")
-  invisible(settings_file)
+  list(file = settings_file, kept = kept)
 }
 
 # The practice catchment's data: two years of hourly rain, PET and flow from

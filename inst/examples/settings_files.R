@@ -7,7 +7,9 @@
 # Flode Module: standalone; target reach.forcing
 # Author:       pdmS7 contributors
 # Created:      2026-11-30
-# Modified:     2026-11-30 - the calibration of one site and of a batch, commented throughout
+# Modified:     2026-12-05 - the comparison writes the catchment's 1_rain, with handoff.yml and
+#               index.md
+#               2026-11-30 - the calibration of one site and of a batch, commented throughout
 #               2026-11-30 - First version, beside the article "Settings files"
 # Tier:         1
 # Inputs:       None: the practice catchment is made by new_rain_site(practice = TRUE)
@@ -25,9 +27,10 @@
 #     site.yml   ->  calibrate_site.R     one site, calibrated from RStudio
 #     basin.yml  ->  calibrate_batch()    many basins, calibrated alike
 #
-#   The rain comparison writes its decision to calibration_inputs.yml. Both site.yml and
-#   basin.yml name that folder (rain_comparison:), so the calibration takes the rain, its
-#   error, its warnings and the periods to leave out from the comparison, never by hand.
+#   The rain comparison writes the catchment's 1_rain folder, with its decision in
+#   handoff.yml. Both site.yml and basin.yml name that folder (rain_comparison:), so the
+#   calibration takes the rain, its error, its warnings and the periods to leave out from the
+#   comparison, never by hand.
 #
 # HOW TO RUN IT
 #   Open it in RStudio and run it ONE BLOCK AT A TIME (select the lines, then Ctrl+Enter),
@@ -66,8 +69,9 @@ library(pdmS7)
 #   - four rain gauges, three inside the catchment and West Moor 2 km outside it;
 #   - two faults, on purpose, for the comparison to find: Hill Farm's logger clock runs three
 #     hours late, and Church Green's funnel is blocked from October to December 2011.
-# For a real catchment, new_rain_site("My River") makes the same folder with an empty data
-# folder and a note saying what to put where. It never overwrites a file that is already there.
+# For a real catchment, new_catchment("My_River") makes the same folder with an empty data
+# folder and a note saying what to put where, and site.yml beside rain.yml. Neither ever
+# overwrites a file that is already there.
 
 practice_dir <- file.path(tempdir(), "settings_practice")
 rain_file <- new_rain_site(practice_dir, practice = TRUE)
@@ -134,17 +138,26 @@ rain_settings <- read_rain_settings(rain_settings)
 # ---- 5. Run the comparison ----------------------------------------------------------------------
 
 # compare_rain() builds each average, checks every series against the river's flow, ranks
-# them and recommends what to calibrate on. It writes everything to output_folder:
-#   - the tables (CSV): the ranking, the water balance, the events, the clocks and the rest;
-#   - catchment_rain/: each average as a CSV, ready for calibration;
-#   - calibration_inputs.yml: the hand-off to calibration (section 6);
-#   - report.html and summary.md: the plots, each with a note on what good looks like.
+# them and recommends what to calibrate on. It writes everything to output_folder, 1_rain by
+# default, the catchment's rain module:
+#   - tables/: the ranking, the water balance, the events, the clocks and the rest, as CSV;
+#   - series/: each average as a CSV, ready for calibration;
+#   - handoff.yml: the hand-off to calibration (section 6);
+#   - settings_used.yml: the settings as run, every default filled in;
+#   - report.html and summary.md: the plots (in plots/), each with a note on what good looks
+#     like;
+#   - cache/: downloads and radar extracts, kept so a second run is quick.
+# It also writes index.md in the catchment's folder: what has been run, and when.
 # report = FALSE skips the plots and the report, for a batch or a quick look; the tables and
 # the hand-off are still written.
 comparison <- compare_rain(rain_settings)
 
 # Printed: the recommendation, and what calibration should know.
 comparison
+
+# The catchment's front door: each module, when it ran, its headline and whether it is out of
+# date. Only 1_rain has run so far.
+catchment_status(practice_dir)
 
 # The results are also in R, by name: the ranking, each check's table, the warnings.
 comparison$ranking[, c("rain", "place", "double_mass_bend_pct", "missed_events_pct", "lag_h")]
@@ -154,11 +167,12 @@ comparison$clocks     # Hill Farm's clock, found three hours late
 # looks like, and what should worry you.
 if (interactive()) utils::browseURL(file.path(comparison$folder, "report.html"))
 
-# ---- 6. The hand-off: calibration_inputs.yml ----------------------------------------------------
+# ---- 6. The hand-off: handoff.yml --------------------------------------------------------------
 
 # The comparison's decision, in one small file. Read it, but never edit it: change rain.yml
 # and run the comparison again, so the decision and its evidence always agree.
-file.edit(file.path(comparison$folder, "calibration_inputs.yml"))
+file.edit(file.path(comparison$folder, "handoff.yml"))
+#   module            the run's record for index.md: when, which pdmS7, the headline
 #   period            the years the rain was judged over
 #   step_hours        the time step of its series: a calibration at another step is refused
 #   rain              the recommended series, best first; the first is calibrated on
@@ -209,7 +223,8 @@ writeLines(c(
   "effort: quick                   # quick, standard or thorough: how hard to search",
   "",
   "# ---- 3. From the rain comparison ----",
-  "rain_comparison: rain_comparison   # its output folder, beside this file",
+  "rain_comparison: 1_rain   # its output folder, beside this file. Left out, with no rain:",
+  "                           # line, it would be found all the same: 1_rain is beside it",
   "choices: auto                      # let the evidence decide what is left unset"),
   file.path(practice_dir, "site.yml"))
 
@@ -220,7 +235,7 @@ file.edit(system.file("examples", "site.yml", package = "pdmS7"))
 # ---- 8. Read it into R -------------------------------------------------------------------------
 
 # read_site_settings() reads and checks site.yml as read_rain_settings() does rain.yml. With
-# rain_comparison: given, it also reads calibration_inputs.yml there and takes from it:
+# rain_comparison: given, it also reads handoff.yml there and takes from it:
 #   - the rain: the recommended series, the first to calibrate on (printed "calibrates");
 #   - the rain error, unless rain_error: is given;
 #   - the warnings, printed now and repeated when the calibration starts;
@@ -358,7 +373,7 @@ writeLines(c(
   "wettest_years: 0",
   "",
   "# ---- How the calibration is scored (as in site.yml) ----",
-  "rain_comparison: ../../rain_comparison   # from this folder, up to the comparison's",
+  "rain_comparison: ../../1_rain   # from this folder, up to the comparison's",
   "choices: auto"), file.path(basin_dir, "basin.yml"))
 
 file.edit(file.path(basin_dir, "basin.yml"))
@@ -403,7 +418,7 @@ decisions(site_scoring)
 
 basin_keys <- list(
   choices = "auto",
-  calibration_inputs = read_calibration_inputs(file.path(practice_dir, "rain_comparison")))
+  calibration_inputs = read_calibration_inputs(file.path(practice_dir, "1_rain")))
 basin_scoring <- scoring_inputs(basin_keys, flow_in$time, settings$calibration)
 identical(decisions(site_scoring), decisions(basin_scoring))   # TRUE: scored alike
 
@@ -413,11 +428,11 @@ identical(decisions(site_scoring), decisions(basin_scoring))   # TRUE: scored al
 # ============================================================================================
 
 # For your own catchment, the same three steps:
-#   1. new_rain_site("My River"), fill in section 1 of rain.yml, compare_rain("My River/rain.yml")
-#      and read report.html. By default the gauges come from the EA Hydrology API: the first
-#      run lists those near the catchment, with a map, and stops for you to choose.
-#   2. new_site("My River") writes site.yml; put the flow and evaporation in data/, set
-#      rain_comparison: to the comparison's folder, and run calibrate_site.R twice, as above.
+#   1. new_catchment("My_River"), fill in section 1 of rain.yml, compare_rain("My_River")
+#      and read 1_rain/report.html. By default the gauges come from the EA Hydrology API: the
+#      first run lists those near the catchment, with a map, and stops for you to choose.
+#   2. Fill in section 1 of site.yml beside it; put the flow and evaporation in data/ and
+#      run calibrate_site.R twice, as above. With no rain: line, the rain comes from 1_rain.
 #   3. For many catchments, a folder a basin with forcing.csv, flow.csv and basin.yml, then
 #      calibrate_batch(). The article "Calibrating many catchments" says how.
 #

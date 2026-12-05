@@ -15,12 +15,12 @@ write_calibration_inputs(
   mask = NULL,
   rating_band = NULL,
   rating_band_source = NULL,
-  rainfall_factor = NULL
+  rainfall_factor = NULL,
+  module = NULL
 )
 }
 \arguments{
-\item{path}{The file to write, normally \code{calibration_inputs.yml} in the comparison's
-output folder.}
+\item{path}{The file to write, normally \code{handoff.yml} in the comparison's output folder.}
 
 \item{rain}{The recommended rain series, in order: a named character vector of files,
 relative to the folder \code{path} is in. The first is the one to calibrate on.}
@@ -48,18 +48,23 @@ missed and the flow off the applied rating.}
 
 \item{rainfall_factor}{\code{NULL}, or the rainfall factor's decision from \code{\link[=fc_range]{fc_range()}}: its
 \code{decision}, \code{range} (\code{NULL} when fixed), \code{reason} and \code{review}.}
+
+\item{module}{\code{NULL}, or the module's record of its run, for \code{\link[=catchment_status]{catchment_status()}}: a list
+of \code{name}, \code{run}, \code{pdmS7}, \code{headline} and, optionally, \code{read} (the checksums of the
+hand-offs it read).}
 }
 \value{
 \code{path}, invisibly.
 }
 \description{
-Writes \code{calibration_inputs.yml}, which \code{read_site_settings()} reads when a site's settings
-name the comparison's folder (\verb{rain_comparison:}). \code{compare_rain.R} calls it at the end of
-every run; it is exported so the file can be written from other work too.
+Writes the rain module's \code{handoff.yml}, which \code{read_site_settings()} reads when a site's
+settings name the comparison's folder (\verb{rain_comparison:}), or find \verb{1_rain} beside them.
+\code{\link[=compare_rain]{compare_rain()}} calls it at the end of every run; it is exported so the file can be written
+from other work too. Before pdmS7 0.72.0 the file was called \code{calibration_inputs.yml}.
 }
 \examples{
-f <- file.path(tempdir(), "calibration_inputs.yml")
-write_calibration_inputs(f, c(thiessen = "catchment_rain/thiessen.csv"),
+f <- file.path(tempdir(), "handoff.yml")
+write_calibration_inputs(f, c(thiessen = "series/thiessen.csv"),
                          period = c("2015-10-01", "2024-10-01"), step_hours = 0.25,
                          rain_error = 0.12)
 cat(readLines(f), sep = "\n")

@@ -1,6 +1,7 @@
 # One folder for a catchment: design
 
-Status: draft for agreement, 2026-12-05. Nothing here is built yet.
+Status: agreed 2026-12-05, with the four recommendations taken: one settings file per module,
+numbered folders, `site.yml` keeps its name, and the layout first. 0.72.0 builds the layout.
 
 ## Why
 

@@ -303,6 +303,8 @@ reference:
   - new_site
   - read_site_settings
   - scoring_inputs
+  - new_catchment
+  - catchment_status
   - compare_rain
   - new_rain_site
   - read_rain_settings

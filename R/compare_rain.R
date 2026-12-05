@@ -20,8 +20,11 @@
 #' quick response, the events, the weights, the radar against the gauges and the gauges'
 #' clocks), ranks them, and recommends up to three for calibration. Where the balance fails it
 #' says why it may (the rating, the area, the flow's quality codes, the PET). It writes the
-#' output folder: the tables, `catchment_rain/`, `calibration_inputs.yml` for
-#' `calibrate_site.R`, and, with `report = TRUE`, the plots, `report.html` and `summary.md`.
+#' output folder, a catchment's `1_rain` module by default: `tables/`, the catchment rain in
+#' `series/`, `handoff.yml` for `calibrate_site.R`, `settings_used.yml`, the downloads and
+#' radar extracts kept between runs in `cache/`, and, with `report = TRUE`, `plots/`,
+#' `report.html` and `summary.md`. When the folder is a catchment's `1_rain`, the catchment's
+#' `index.md` is written again too (see [catchment_status()]).
 #' `inst/scripts/compare_rain.R` is a thin wrapper round this.
 #'
 #' Two settings end the run early. With `gauge_source: hydrology_api` and no `gauge_ids`, the
@@ -32,7 +35,8 @@
 #' The gauges and the stage are downloaded through reach.io, one request at a time, as the EA
 #' asks; the rating checks use reach.rate. Both are needed only when the settings call on them.
 #'
-#' @param settings Settings from [read_rain_settings()], or the path of a `rain.yml`.
+#' @param settings Settings from [read_rain_settings()], the path of a `rain.yml`, or the
+#'   catchment's folder holding one.
 #' @param report Draw the plots and write `report.html` and `summary.md`. `FALSE` writes the
 #'   tables and the hand-off only, for a batch or a test.
 #' @return A `pdm_rain_comparison` list: `settings`, `series` (time, flow, pet and every rain
@@ -40,7 +44,7 @@
 #'   for and not built, with why), `ranking`, `recommended`, `balance`, `events` (the events
 #'   missed, by series and by event, and the largest), `weights`, `response`, `radar`,
 #'   `clocks`, `influence`, `diagnosis`, `follow_up`, `flow_quality`, `pet`, `handoff` (what
-#'   `calibration_inputs.yml` holds) and `folder`. Or, ending early, a `pdm_gauge_search` or a
+#'   `handoff.yml` holds) and `folder`. Or, ending early, a `pdm_gauge_search` or a
 #'   `pdm_radar_layouts`.
 #' @examples
 #' # A made-up catchment, ready to run, with a gauge whose clock is wrong.
@@ -71,6 +75,9 @@ compare_rain <- function(settings, report = TRUE) {
   if (report) run("report")
   run("settings_used")
   p <- function(n) pool[[n]]
+  # In a catchment's folder, index.md says the rain module has run.
+  folder <- p("output_folder")
+  if (identical(basename(folder), "1_rain")) catchment_status(dirname(folder))
   structure(list(
     settings = rain_settings,
     series = data.frame(time = p("grid")$time, flow = p("flow"), pet = p("pe"),

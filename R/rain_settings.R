@@ -20,7 +20,7 @@
   list(
     area_km2 = NA_real_, step_hours = 0.25, catchment_boundary = "catchment.shp",
     grid_spacing_m = 500,
-    data_folder = "data", output_folder = "rain_comparison", flow_file = "flow.csv",
+    data_folder = "data", output_folder = "1_rain", flow_file = "flow.csv",
     pet_file = "pet.csv", temperature_file = NULL, latitude = NULL,
     period_from = "2015-10-01", period_to = "2024-10-01", year_start_month = 1,
     gauge_source = "hydrology_api", search_radius_km = NULL, gauge_ids = NULL,
@@ -95,8 +95,10 @@ read_rain_settings <- function(x) {
     return(.check_rain_settings(unclass(x), file, attr(x, "mtime"),
                                 home = if (!is.null(file)) dirname(file)))
   }
+  # A catchment's folder stands for the rain.yml in it.
+  if (is.character(x) && length(x) == 1 && dir.exists(x)) x <- file.path(x, "rain.yml")
   .check(is.character(x) && length(x) == 1 && file.exists(x),
-         "x must be the path to a settings file that exists")
+         "x must be the path to a settings file that exists, or a folder holding rain.yml")
   # YAML 1.1 reads y and n as true and false, so the key y of a gauge's position would be
   # lost: they stay text, and true, false, yes and no stay TRUE and FALSE.
   keep <- function(word, flag) function(v) if (v %in% c(word, toupper(word))) v else flag

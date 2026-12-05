@@ -26,7 +26,7 @@
 
   # A plot from the output folder, with its note: nothing when the plot was not drawn.
   plot_blocks <- function(file, caption) {
-    path <- file.path(output_folder, file)
+    path <- .rain_out(output_folder, file)
     if (!file.exists(path)) return(list())
     note <- notes[[file]]
     c(list(report_image(path, caption)),
@@ -108,7 +108,7 @@
     if (length(limiting)) {
       list(in_summary(report_text(sprintf(paste("The period asked for was %s to %s; the",
                                      "comparison is cut to the stretch every series covers, set by %s. The",
-                                     "averages in catchment_rain/ cover the whole period."),
+                                     "averages in series/ cover the whole period."),
                                period_from,
                                period_to,
                                toString(limiting)))))
@@ -191,10 +191,12 @@
                       caption = "Recommended for calibration")),
          in_summary(report_list(c(
            "Calibrate on each with calibrate_site.R, into its own output folder.",
-           paste("The quickest way: name this folder in the site's site.yml (rain_comparison:).",
-                 "calibrate_site.R then reads calibration_inputs.yml, written here: the first",
-                 "series to calibrate on, its rain error, and the warnings, repeated at its start."),
-           paste("Or copy the series' file from catchment_rain/ into the site's data folder, set it",
+           paste("The quickest way: in the catchment's folder, a site.yml with no rain: line",
+                 "takes the rain from here; elsewhere, name this folder in site.yml",
+                 "(rain_comparison:). calibrate_site.R then reads handoff.yml, written here: the",
+                 "first series to calibrate on, its rain error, and the warnings, repeated at its",
+                 "start."),
+           paste("Or copy the series' file from series/ into the site's data folder, set it",
                  "as rain in site.yml, and set rain_error to its value",
                  if (is.finite(fallback_error)) {
                    sprintf("(for a radar-based series, start from %.3f).", fallback_error)
@@ -720,10 +722,11 @@
         plot_blocks("drop_one_gauge.png", "What leaving each gauge out does"))
     },
 
-    # What goes to calibration: calibration_inputs.yml, as written.
+    # What goes to calibration: handoff.yml, as written.
     list(report_heading("Passed to calibration"),
-         in_summary(report_text("calibration_inputs.yml, read by calibrate_site.R when a site's",
-                                "site.yml names this folder (rain_comparison:): the series in",
+         in_summary(report_text("handoff.yml, read by calibrate_site.R when the catchment's",
+                                "site.yml gives no rain, or names this folder (rain_comparison:):",
+                                "the series in",
                                 "order, the first to calibrate on, the rain error to start from",
                                 if (is.finite(handoff_error)) sprintf("(%.3f),", handoff_error)
                                 else "(none worked out),",
@@ -758,7 +761,7 @@
     list(report_heading("The settings"),
          in_summary(report_text(sprintf(paste("Run with compare_rain.R and pdmS7 %s on %s, from",
                                               "%s. The settings as used, changes made in R",
-                                              "included: rain_settings_used.yml."),
+                                              "included: settings_used.yml."),
                                         utils::packageVersion("pdmS7"), format(Sys.Date()),
                                         if (is.null(attr(rain_settings, "file"))) {
                                           "settings made in R"
@@ -779,7 +782,7 @@
                  "why: it may sit where the storms that drive events fall, or the averages may be",
                  "built on poor gauges."))))),
     list(in_summary(report_text("Tables: rain_ranking.csv, quick_response.csv, largest_events.csv,",
-                                "weights_and_error.csv; the averages in catchment_rain/, ready for",
+                                "weights_and_error.csv, in tables/; the averages in series/, ready for",
                                 "calibrate_site.R.")))
   )
 
@@ -804,7 +807,7 @@
       v
     }
   })
-  yaml::write_yaml(settings_used, file.path(output_folder, "rain_settings_used.yml"))
+  yaml::write_yaml(settings_used, file.path(output_folder, "settings_used.yml"))
   if (report) {
     report_file <- write_report(blocks, output_folder, "Rain comparison", summary = "summary.md")
     say("\nWritten to %s. Read report.html (or summary.md).", normalizePath(output_folder))

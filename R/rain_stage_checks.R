@@ -67,8 +67,8 @@
   flow_qc <- flow_quality(grid$time, flow,
                           if (!is.null(flow_codes)) flow_codes[match(grid$time, raw$flow$time)])
   if (!is.null(flow_qc$by_band)) {
-    data.table::fwrite(flow_qc$by_band, file.path(output_folder, "flow_quality_by_band.csv"))
-    data.table::fwrite(flow_qc$by_year, file.path(output_folder, "flow_quality_by_year.csv"))
+    data.table::fwrite(flow_qc$by_band, .rain_out(output_folder, "flow_quality_by_band.csv"))
+    data.table::fwrite(flow_qc$by_year, .rain_out(output_folder, "flow_quality_by_year.csv"))
   }
   say("Flow quality codes: %s", flow_qc$verdict)
 
@@ -94,7 +94,7 @@
     pet_qc <- pet_check(grid$time, pe, temperature_series$time, temperature_series$value,
                         latitude = site_latitude)
     if (!is.null(pet_qc$monthly)) {
-      data.table::fwrite(pet_qc$monthly, file.path(output_folder, "pet_check_by_month.csv"))
+      data.table::fwrite(pet_qc$monthly, .rain_out(output_folder, "pet_check_by_month.csv"))
     }
     say("PET against Oudin's: %s", pet_qc$verdict)
   }
@@ -111,7 +111,7 @@
   # With report = FALSE, nothing is drawn.
   png_of <- function(name, draw, width = 1600, height = 900) {
     if (!report) return(invisible())
-    grDevices::png(file.path(output_folder, name), width = width, height = height, res = 150)
+    grDevices::png(.rain_out(output_folder, name), width = width, height = height, res = 150)
     on.exit(grDevices::dev.off())
     draw()
   }
@@ -176,7 +176,7 @@
   lta_check <- NULL
   if (!is.null(lta)) {
     lta_check <- .rain_lta_check(balance, gauge_names, lta_gauges, lta_catchment)
-    data.table::fwrite(lta_check, file.path(output_folder, "long_term_average_check.csv"))
+    data.table::fwrite(lta_check, .rain_out(output_folder, "long_term_average_check.csv"))
   }
 
   # HOW TO READ gauge_map.png: inst/notes/rain_comparison_plots.R
@@ -292,7 +292,7 @@
   year_swing <- years_apart$swing
   year_swing_where <- years_apart$swing_where
   data.table::fwrite(data.frame(period = year_periods, round(year_departure, 1), check.names = FALSE),
-         file.path(output_folder, "rain_by_year_departure.csv"))
+         .rain_out(output_folder, "rain_by_year_departure.csv"))
 
   # HOW TO READ rain_by_year.png: inst/notes/rain_comparison_plots.R
   png_of("rain_by_year.png", function() {
@@ -390,7 +390,7 @@
                              grid$time,
                              dt = step_hours,
                              area_km2 = area_km2)
-  data.table::fwrite(response$summary, file.path(output_folder, "quick_response.csv"))
+  data.table::fwrite(response$summary, .rain_out(output_folder, "quick_response.csv"))
 
   # HOW TO READ quick_response.png: inst/notes/rain_comparison_plots.R
   png_of("quick_response.png", function() {
@@ -492,7 +492,7 @@
   # likelier cause. How sure the missed share is: the events drawn again 200 times, as for the
   # places below.
   missed_floods <- scores$missed_floods
-  data.table::fwrite(missed_floods, file.path(output_folder, "missed_events.csv"))
+  data.table::fwrite(missed_floods, .rain_out(output_folder, "missed_events.csv"))
   # Events at least half the series scored on missed.
   missed_by_most <- scores$missed_by_most
   missed_low <- scores$missed_low
@@ -503,11 +503,11 @@
   # partly shared, so the truth lies between. Events with under 1 mm are left out.
   kriging_error <- .rain_kriging_error(built_se, rains, floods)
   if (!is.null(kriging_error)) {
-    data.table::fwrite(kriging_error, file.path(output_folder, "kriging_error.csv"))
+    data.table::fwrite(kriging_error, .rain_out(output_folder, "kriging_error.csv"))
   }
 
   flood_table <- scores$table
-  data.table::fwrite(flood_table, file.path(output_folder, "missed_events_by_series.csv"))
+  data.table::fwrite(flood_table, .rain_out(output_folder, "missed_events_by_series.csv"))
 
   # HOW TO READ flood_runoff_ratios.png: inst/notes/rain_comparison_plots.R
   png_of("flood_runoff_ratios.png", function() {
@@ -532,7 +532,7 @@
   five_largest <- .rain_largest_events(floods, event_rain, ratio, names_r, grid$time)
   top_floods <- five_largest$top
   largest_table <- five_largest$table
-  if (length(top_floods)) data.table::fwrite(largest_table, file.path(output_folder, "largest_events.csv"))
+  if (length(top_floods)) data.table::fwrite(largest_table, .rain_out(output_folder, "largest_events.csv"))
 
   # HOW TO READ largest_floods_cumulative.png: inst/notes/rain_comparison_plots.R
   if (length(top_floods)) {
@@ -671,7 +671,7 @@
     sigma <- weighting$sigma
     n_eff_series <- weighting$n_eff_series
     largest <- weighting$largest
-    data.table::fwrite(pair_error, file.path(output_folder, "gauge_pair_error.csv"))
+    data.table::fwrite(pair_error, .rain_out(output_folder, "gauge_pair_error.csv"))
 
     # Through time: at each step, the weights renormalised over the gauges reporting, as a
     # weighting method does when a gauge is missing.
@@ -685,7 +685,7 @@
     })
 
     weights_table <- weighting$table
-    data.table::fwrite(weights_table, file.path(output_folder, "weights_and_error.csv"))
+    data.table::fwrite(weights_table, .rain_out(output_folder, "weights_and_error.csv"))
     weights_done <- TRUE
 
     # HOW TO READ effective_gauges_over_time.png: inst/notes/rain_comparison_plots.R
@@ -743,8 +743,8 @@
     pairs_rg <- radar_days$pairs
     radar_table <- radar_days$table
     if (!is.null(radar_table)) {
-      data.table::fwrite(radar_table, file.path(output_folder, "radar_vs_gauges.csv"))
-      data.table::fwrite(pairs_rg, file.path(output_folder, "radar_vs_gauges_daily.csv"))
+      data.table::fwrite(radar_table, .rain_out(output_folder, "radar_vs_gauges.csv"))
+      data.table::fwrite(pairs_rg, .rain_out(output_folder, "radar_vs_gauges_daily.csv"))
       radar_done <- TRUE
 
       # HOW TO READ radar_vs_gauge_by_month.png: inst/notes/rain_comparison_plots.R
@@ -800,7 +800,7 @@
   clock_reference <- if (!is.null(radar_at_gauges)) "the radar over it" else "the other gauges"
   if (!is.null(radar_at_gauges) || length(gauge_names) >= 3) {
     clocks <- .rain_clocks(grid$time, G, gauge_names, radar_at_gauges)
-    data.table::fwrite(clocks, file.path(output_folder, "clock_check.csv"))
+    data.table::fwrite(clocks, .rain_out(output_folder, "clock_check.csv"))
     clocks_out <- clocks[!clocks$verdict %in% c("in step", "not enough rain"), ]
     say("  clocks against %s: %s", clock_reference,
         if (nrow(clocks_out)) paste(sprintf("%s %s", clocks_out$gauge, clocks_out$verdict),

@@ -7,10 +7,12 @@
 read_calibration_inputs(x)
 }
 \arguments{
-\item{x}{The file, or the folder it is in (the comparison's output folder).}
+\item{x}{The file, or the folder it is in (the comparison's output folder, such as a
+catchment's \verb{1_rain}).}
 }
 \value{
-A \code{pdm_calibration_inputs} list: \code{file}, \code{made_by}, \code{made_on}, \code{period},
+A \code{pdm_calibration_inputs} list: \code{file}, \code{module} (the run's record, or \code{NULL}),
+\code{made_by}, \code{made_on}, \code{period},
 \code{step_hours}, \code{rain} (a named list of absolute paths, the first to calibrate on),
 \code{rain_error} (\code{NA} if none), \code{warnings} (text, possibly empty), \code{mask} (a data frame of
 \code{from}, \code{to} and \code{reason}, or \code{NULL}), \code{rating_band} (a data frame of \code{q}, \code{lower} and
@@ -18,16 +20,17 @@ A \code{pdm_calibration_inputs} list: \code{file}, \code{made_by}, \code{made_on
 \code{\link[=fc_range]{fc_range()}}, or \code{NULL}).
 }
 \description{
-Reads \code{calibration_inputs.yml}, as \code{\link[=write_calibration_inputs]{write_calibration_inputs()}} writes it, and checks that
-every rain file it names is there. \code{read_site_settings()} calls it when a site's settings
-name the comparison's folder.
+Reads the rain module's \code{handoff.yml}, as \code{\link[=write_calibration_inputs]{write_calibration_inputs()}} writes it, and checks
+that every rain file it names is there. \code{read_site_settings()} calls it when a site's
+settings name the comparison's folder. A folder from before pdmS7 0.72.0, with
+\code{calibration_inputs.yml} in place of \code{handoff.yml}, is read the same way.
 }
 \examples{
-folder <- file.path(tempdir(), "rain_comparison")
-dir.create(file.path(folder, "catchment_rain"), recursive = TRUE, showWarnings = FALSE)
-writeLines("time,value", file.path(folder, "catchment_rain", "thiessen.csv"))
-write_calibration_inputs(file.path(folder, "calibration_inputs.yml"),
-                         c(thiessen = "catchment_rain/thiessen.csv"),
+folder <- file.path(tempdir(), "My_River", "1_rain")
+dir.create(file.path(folder, "series"), recursive = TRUE, showWarnings = FALSE)
+writeLines("time,value", file.path(folder, "series", "thiessen.csv"))
+write_calibration_inputs(file.path(folder, "handoff.yml"),
+                         c(thiessen = "series/thiessen.csv"),
                          period = c("2015-10-01", "2024-10-01"), step_hours = 0.25)
 read_calibration_inputs(folder)
 }

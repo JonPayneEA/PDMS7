@@ -7,7 +7,8 @@
 compare_rain(settings, report = TRUE)
 }
 \arguments{
-\item{settings}{Settings from \code{\link[=read_rain_settings]{read_rain_settings()}}, or the path of a \code{rain.yml}.}
+\item{settings}{Settings from \code{\link[=read_rain_settings]{read_rain_settings()}}, the path of a \code{rain.yml}, or the
+catchment's folder holding one.}
 
 \item{report}{Draw the plots and write \code{report.html} and \code{summary.md}. \code{FALSE} writes the
 tables and the hand-off only, for a batch or a test.}
@@ -18,7 +19,7 @@ series on the steps compared), \code{built} and \code{skipped} (the averages bui
 for and not built, with why), \code{ranking}, \code{recommended}, \code{balance}, \code{events} (the events
 missed, by series and by event, and the largest), \code{weights}, \code{response}, \code{radar},
 \code{clocks}, \code{influence}, \code{diagnosis}, \code{follow_up}, \code{flow_quality}, \code{pet}, \code{handoff} (what
-\code{calibration_inputs.yml} holds) and \code{folder}. Or, ending early, a \code{pdm_gauge_search} or a
+\code{handoff.yml} holds) and \code{folder}. Or, ending early, a \code{pdm_gauge_search} or a
 \code{pdm_radar_layouts}.
 }
 \description{
@@ -28,8 +29,11 @@ gauge against the river's flow (the gaps, the water balance, the double-mass cur
 quick response, the events, the weights, the radar against the gauges and the gauges'
 clocks), ranks them, and recommends up to three for calibration. Where the balance fails it
 says why it may (the rating, the area, the flow's quality codes, the PET). It writes the
-output folder: the tables, \verb{catchment_rain/}, \code{calibration_inputs.yml} for
-\code{calibrate_site.R}, and, with \code{report = TRUE}, the plots, \code{report.html} and \code{summary.md}.
+output folder, a catchment's \verb{1_rain} module by default: \verb{tables/}, the catchment rain in
+\verb{series/}, \code{handoff.yml} for \code{calibrate_site.R}, \code{settings_used.yml}, the downloads and
+radar extracts kept between runs in \verb{cache/}, and, with \code{report = TRUE}, \verb{plots/},
+\code{report.html} and \code{summary.md}. When the folder is a catchment's \verb{1_rain}, the catchment's
+\code{index.md} is written again too (see \code{\link[=catchment_status]{catchment_status()}}).
 \code{inst/scripts/compare_rain.R} is a thin wrapper round this.
 }
 \details{
