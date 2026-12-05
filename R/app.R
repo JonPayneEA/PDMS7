@@ -41,7 +41,7 @@
 #' `4_calibration` up to date.
 #'
 #' @param project Optional: a calibration project folder, a catchment's folder or a
-#'   `site.yml` file.
+#'   `site.yml` file, or a basin's folder in a [calibrate_batch()] output folder.
 #' @return A Shiny app object; printing it, as at the console, runs it.
 #' @examples
 #' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
@@ -63,6 +63,12 @@ calibration_app <- function(project = NULL) {
   .check(is.character(project) && length(project) == 1 && file.exists(project),
          "project must be a calibration project, a catchment's folder or a site.yml that exists")
   if (dir.exists(project) && file.exists(file.path(project, .marker))) return(project)
+  # A basin of a batch: a folder holding 4_calibration/project, and no site.yml.
+  basin <- file.path(project, "4_calibration", "project")
+  if (dir.exists(project) && !file.exists(file.path(project, "site.yml")) &&
+        file.exists(file.path(basin, .marker))) {
+    return(basin)
+  }
   site <- if (dir.exists(project)) file.path(project, "site.yml") else project
   .check(file.exists(site) && grepl("\\.ya?ml$", site),
          paste("Not a calibration project, nor a catchment's folder with site.yml:", project))

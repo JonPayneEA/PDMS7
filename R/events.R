@@ -571,7 +571,7 @@ batch_events <- function(output, rain_min = NULL, max_response_h = 150) {
   results <- results[!is.na(results$candidate), ]
   .check(nrow(results) > 0, "No basin in this batch has a candidate yet")
   per_basin <- lapply(results$project, function(id) {
-    .basin_events(file.path(output, id), id, rain_min, max_response_h)
+    .basin_events(.basin_project(output, id), id, rain_min, max_response_h)
   })
   list(events = do.call(rbind, lapply(per_basin, `[[`, "events")),
        basins = do.call(rbind, lapply(per_basin, `[[`, "basin")))

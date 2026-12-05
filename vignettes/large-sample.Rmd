@@ -136,7 +136,7 @@ pair.
 
 ```{r recovery}
 fitted_config <- function(id) {
-  project <- file.path(output, id)
+  project <- file.path(output, id, "4_calibration", "project")
   read_entry(project, read_projects(project)$candidate)$configuration
 }
 values <- function(cfg) {
@@ -210,7 +210,7 @@ window, and set the calibration's score against it.
 
 ```{r against-truth}
 true_score <- vapply(sample$basin, function(id) {
-  project <- file.path(output, id)
+  project <- file.path(output, id, "4_calibration", "project")
   entries <- read_project(project)$entries
   fit <- utils::tail(entries$id[entries$type == "auto_calibration"], 1)
   cfg <- read_pdm_config(file.path(basins, id, "truth.yml"))
@@ -273,7 +273,7 @@ true peak is known.
 
 ```{r peaks}
 peak_rows <- lapply(sample$basin, function(id) {
-  project <- file.path(output, id)
+  project <- file.path(output, id, "4_calibration", "project")
   entries <- read_project(project)$entries
   test <- read_entry(project, utils::tail(entries$id[entries$type == "test"], 1))
   forcing <- data.table::fread(file.path(basins, id, "forcing.csv"))

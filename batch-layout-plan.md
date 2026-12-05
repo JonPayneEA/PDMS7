@@ -34,7 +34,7 @@ tour and the article rewritten for the new layout.
 3. **What else a basin's `4_calibration` holds.** *Recommended:* `handoff.yml` and
    `summary.md`, written when the basin finishes (candidate, scores, steps, warnings), and
    `index.md` in the basin's folder from `catchment_status()`. No plots or `report.html`: the
-   project's own report is one call away (`project_report()`) and plots for every basin would
+   project's own report is one call away (`build_report()`) and plots for every basin would
    slow a large batch. `batch-status.csv` stays at the top of `output`.
 4. **Batches already run in the old layout.** *Recommended:* `calibrate_batch()` moves a basin's
    old project (`<output>/<id>` holding the project marker) into

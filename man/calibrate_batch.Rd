@@ -107,6 +107,14 @@ or a preset named by \code{snow}, or a PACK YAML file in the basin folder named 
 is not calibrated; only the PDM is. The series PACK produces is registered as the rain, and a
 note in the log records the PACK parameters and the checksum of the original forcing.
 
+\strong{Output folder.} Each basin is a catchment folder holding only \verb{4_calibration}, as a site's:
+the project at \verb{<output>/<basin>/4_calibration/project}, with \code{handoff.yml} and \code{summary.md}
+beside it once the basin is done, and \code{index.md} from \code{\link[=catchment_status]{catchment_status()}} in the basin's
+folder. \code{\link[=calibration_app]{calibration_app()}} opens a basin's folder, and \code{\link[=build_report]{build_report()}} writes the
+project's report. \code{batch-status.csv} is at the top. A project of a batch run before 0.75.0,
+at \verb{<output>/<basin>}, is moved into place, and checked with \code{\link[=verify_project]{verify_project()}}, before the
+basin's steps, so the batch carries on where it stopped.
+
 \strong{Steps for each basin}, each written to its project as it completes: start the project,
 register the data, select the structure, run the automatic calibration, propose the best
 result as candidate, validate it, and, with \code{test = TRUE}, test it once on the test window.

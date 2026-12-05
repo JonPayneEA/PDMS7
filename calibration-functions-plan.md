@@ -94,7 +94,8 @@ Two PRs, each releasable alone:
 2. **0.74.1, manual and automatic in one log:** `calibration_mode:` in `site.yml` (not
    `calibration:`, which is the window), `calibration_app("My_River")`. Built.
 
-The batch (0.75.0) then calls `calibrate_site()` in place of its own copy of the steps.
+The batch (0.75.0) keeps its own steps, as `calibrate_site()` would change every basin's
+result; its projects move into the catchment layout instead (`batch-layout-plan.md`).
 
 ## Risks
 

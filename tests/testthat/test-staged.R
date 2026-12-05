@@ -162,7 +162,7 @@ test_that("a staged batch resumes from its last finished stage", {
     status <- do.call(calibrate_batch, c(list(root, output, staged = TRUE), quick))
     expect_equal(status$state, "failed")
   })
-  project <- file.path(output, "B01")
+  project <- pdmS7:::.basin_project(output, "B01")
   expect_equal(sum(read_project(project)$entries$type == "auto_calibration"), 1L)
   status <- do.call(calibrate_batch, c(list(root, output, staged = TRUE), quick))
   expect_equal(status$state, "done")

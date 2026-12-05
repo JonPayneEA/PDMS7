@@ -4,11 +4,15 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-01
-# Modified:     2026-11-29 - the scoring keys of a site's settings in basin.yml
+# Modified:     2026-12-05 - each basin a catchment folder holding 4_calibration: the project
+#               at <basin>/4_calibration/project, with handoff.yml, summary.md and
+#               index.md; a project in the old layout is moved there
+#               2026-11-29 - the scoring keys of a site's settings in basin.yml
 #               2026-11-01 - Add batch calibration
 # Tier:         1
 # Inputs:       A folder of basin folders (forcing.csv, flow.csv, basin.yml)
-# Outputs:      One calibration project per basin; batch-status.csv
+# Outputs:      A folder a basin, holding 4_calibration (its project, handoff.yml, summary.md)
+#               and index.md; batch-status.csv
 # Dependencies: parallel (base R); data.table; yaml
 # ============================================================ #
 
@@ -55,6 +59,14 @@
 #' or a preset named by `snow`, or a PACK YAML file in the basin folder named by `snow`. PACK
 #' is not calibrated; only the PDM is. The series PACK produces is registered as the rain, and a
 #' note in the log records the PACK parameters and the checksum of the original forcing.
+#'
+#' **Output folder.** Each basin is a catchment folder holding only `4_calibration`, as a site's:
+#' the project at `<output>/<basin>/4_calibration/project`, with `handoff.yml` and `summary.md`
+#' beside it once the basin is done, and `index.md` from [catchment_status()] in the basin's
+#' folder. [calibration_app()] opens a basin's folder, and [build_report()] writes the
+#' project's report. `batch-status.csv` is at the top. A project of a batch run before 0.75.0,
+#' at `<output>/<basin>`, is moved into place, and checked with [verify_project()], before the
+#' basin's steps, so the batch carries on where it stopped.
 #'
 #' **Steps for each basin**, each written to its project as it completes: start the project,
 #' register the data, select the structure, run the automatic calibration, propose the best
@@ -158,13 +170,95 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
   .batch_record(spec$status, id, "running", NA_character_, NA_real_, "")
   step <- "start"
   outcome <- tryCatch({
+    moved <- .basin_move(spec$output, id)
     for (step in .batch_steps) .batch_step(step, id, spec)
     step <- "complete"
-    list(state = "done", message = "")
+    .basin_module(id, spec)
+    moved_note <- "Moved from the layout before 0.75.0 into 4_calibration/project"
+    list(state = "done", message = if (moved) moved_note else "")
   }, error = function(e) list(state = "failed", message = conditionMessage(e)))
   seconds <- round(proc.time()[["elapsed"]] - started, 1)
   .batch_record(spec$status, id, outcome$state, step, seconds, outcome$message)
   invisible(outcome$state)
+}
+
+# A basin's project: <output>/<basin>/4_calibration/project, where a site's is.
+.basin_project <- function(output, id) file.path(output, id, "4_calibration", "project")
+
+# Moves a basin's project from the layout before 0.75.0 (<output>/<basin> itself) to
+# .basin_project(), through a folder beside it, as the new place is inside the old. The log is
+# verified after the move. FALSE when there was nothing to move.
+.basin_move <- function(output, id) {
+  old <- file.path(output, id)
+  if (!file.exists(file.path(old, .marker))) return(FALSE)
+  new <- .basin_project(output, id)
+  aside <- file.path(output, paste0(".moving-", id))
+  .check(!file.exists(aside), paste("A move of", id, "was interrupted: its project is in", aside,
+                                    "; move it to", new, "and run the batch again"))
+  .check(file.rename(old, aside), paste("Could not move the project in", old))
+  dir.create(dirname(new), recursive = TRUE, showWarnings = FALSE)
+  .check(file.rename(aside, new), paste("Could not move the project from", aside, "to", new))
+  checks <- verify_project(new)
+  failed <- checks[!checks$ok]
+  .check(nrow(failed) == 0, paste0("The project moved to ", new, " fails its checks: ",
+                                   paste(failed$check, failed$detail, collapse = "; ")))
+  TRUE
+}
+
+# A finished basin's 4_calibration: handoff.yml and summary.md beside the project, as a site's
+# module, and index.md in the basin's folder. Written again only when what they say changes, so
+# a finished basin passing through keeps its record.
+.basin_module <- function(id, spec) {
+  basin <- file.path(spec$output, id)
+  folder <- file.path(basin, "4_calibration")
+  project <- .basin_project(spec$output, id)
+  r <- read_projects(project)
+  config <- read_entry(project, r$candidate)$configuration
+  score <- function(x) if (is.na(x)) "none" else sprintf("%.2f", x)
+  structure <- sprintf("%s/%s/%s", config$recharge$type, config$distribution$type,
+                       config$groundwater$type)
+  review <- review_calibration(project)
+  body <- list(
+    project = "project", batch = spec$purpose, candidate = r$candidate,
+    structure = list(recharge = config$recharge$type, distribution = config$distribution$type,
+                     groundwater = config$groundwater$type),
+    scores = list(headline = r$headline, calibration = r$candidate_score,
+                  validation = r$validation_score, test = r$test_score),
+    protocol = list(staged = spec$staged, objective = if (!spec$staged) spec$objective,
+                    method = spec$method, starts = spec$starts, seed = spec$seed),
+    for_review = as.list(review$item[review$level == "review"]))
+  file <- file.path(folder, "handoff.yml")
+  same <- function(a, b) {
+    identical(yaml::as.yaml(a, precision = 15), yaml::as.yaml(b, precision = 15))
+  }
+  if (file.exists(file) && same(yaml::read_yaml(file)[names(body)], body)) return(invisible())
+  headline <- sprintf("%s; %s calibration %s, validation %s", structure, toupper(r$headline),
+                      score(r$candidate_score), score(r$validation_score))
+  handoff <- c(list(module = .module_record("4_calibration", headline),
+                    made_by = sprintf("calibrate_batch(), pdmS7 %s",
+                                      utils::packageVersion("pdmS7")),
+                    made_on = format(Sys.Date())),
+               body)
+  yaml::write_yaml(handoff, file, precision = 15)
+  writeLines(c(
+    sprintf("# 4_calibration: %s", id), "",
+    sprintf("Calibrated in the batch \"%s\" by calibrate_batch(), pdmS7 %s, %s.", spec$purpose,
+            utils::packageVersion("pdmS7"), format(Sys.Date())), "",
+    "## The candidate", "",
+    sprintf("- Entry %s of the project: %s.", r$candidate, structure),
+    sprintf("- %s: calibration %s, validation %s, test %s.", toupper(r$headline),
+            score(r$candidate_score), score(r$validation_score), score(r$test_score)),
+    sprintf("- For review: %s.", if (any(review$level == "review")) {
+      paste(review$item[review$level == "review"], collapse = "; ")
+    } else "nothing"),
+    "", "## Next", "",
+    sprintf("1. The project's report: build_report(\"%s\").", project),
+    sprintf("2. Every choice the calibration made: review_calibration(\"%s\").", project),
+    sprintf("3. Refine it by hand: calibration_app(\"%s\").", basin),
+    "4. Sign-off is the steward's decision: sign_off_project() once the report is read."),
+    file.path(folder, "summary.md"))
+  catchment_status(basin)
+  invisible()
 }
 
 # A basin's basin.yml, with its required fields checked.
@@ -299,7 +393,7 @@ calibrate_batch <- function(basins, output, structure = NULL, overrides = NULL, 
 
 # Runs one step for one basin, with everything the step functions need in one context list.
 .batch_step <- function(step, id, spec) {
-  ctx <- list(id = id, spec = spec, project = file.path(spec$output, id),
+  ctx <- list(id = id, spec = spec, project = .basin_project(spec$output, id),
               meta = .basin_meta(id, spec),
               reasoning = paste0("Batch protocol (", spec$purpose, ")."))
   .batch_actions[[step]](ctx)
@@ -511,7 +605,7 @@ batch_status <- function(output) {
 #' @export
 batch_results <- function(output) {
   status <- batch_status(output)
-  folders <- file.path(output, status$basin)
+  folders <- .basin_project(output, status$basin)
   folders <- folders[file.exists(file.path(folders, .marker))]
   .check(length(folders) > 0, "No projects have been started yet")
   results <- read_projects(folders)

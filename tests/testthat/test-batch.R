@@ -4,7 +4,9 @@
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-11-01
-# Modified:     2026-11-29 - the scoring keys in basin.yml
+# Modified:     2026-12-05 - each basin a catchment folder with 4_calibration; the move of a
+#               project from the layout before 0.75.0
+#               2026-11-29 - the scoring keys in basin.yml
 #               2026-11-01 - Add batch calibration tests
 # Tier:         1
 # Inputs:       Temporary basin folders
@@ -56,13 +58,14 @@ test_that("a batch calibrates every basin, records failures and resumes", {
   expect_equal(status$step[2], "register")
   expect_match(status$message[2], "pet")
   expect_equal(as.integer(attr(status, "counts")[c("done", "failed")]), c(2L, 1L))
-  expect_equal(read_project(file.path(b$output, "B01"))$entries$type,
+  expect_equal(read_project(pdmS7:::.basin_project(b$output, "B01"))$entries$type,
                c("project_start", "data_registered", "structure_selected", "auto_calibration",
                  "candidate", "validation"))
   writeLines(good, bad)
   status <- do.call(calibrate_batch, c(list(b$root, b$output, only = "B02"), quick))
   expect_equal(status$state, rep("done", 3))
-  expect_equal(sum(read_project(file.path(b$output, "B02"))$entries$type == "project_start"), 1L)
+  b02 <- read_project(pdmS7:::.basin_project(b$output, "B02"))$entries$type
+  expect_equal(sum(b02 == "project_start"), 1L)
   results <- batch_results(b$output)
   expect_equal(results$project, c("B01", "B02", "B03"))
   expect_true(all(!is.na(results$validation_score)))
@@ -73,18 +76,18 @@ test_that("finished steps are never repeated and new steps are added", {
   b <- make_basins(2)
   as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
   do.call(calibrate_batch, c(list(b$root, b$output), quick))
-  before <- read_project(file.path(b$output, "B01"))$entries
+  before <- read_project(pdmS7:::.basin_project(b$output, "B01"))$entries
   do.call(calibrate_batch, c(list(b$root, b$output, test = TRUE), quick))
-  after <- read_project(file.path(b$output, "B01"))$entries
+  after <- read_project(pdmS7:::.basin_project(b$output, "B01"))$entries
   expect_equal(after$type, c(before$type, "test"))
-  expect_true(all(verify_project(file.path(b$output, "B01"))$ok))
+  expect_true(all(verify_project(pdmS7:::.basin_project(b$output, "B01"))$ok))
 })
 
 # Guards: a basin stopped mid-way continues from its log rather than starting again
 test_that("an interrupted basin carries on from its last step", {
   b <- make_basins(1)
   as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
-  project <- file.path(b$output, "B01")
+  project <- pdmS7:::.basin_project(b$output, "B01")
   start_calibration_project(project, "B01", "B01", "Batch calibration", 20, "O", "S", id = "B01")
   register_data(project, file.path(b$root, "B01", "forcing.csv"),
                 file.path(b$root, "B01", "flow.csv"), c("2023-10-08", "2023-10-28"),
@@ -136,7 +139,7 @@ test_that("a snow basin is calibrated on PACK rain and melt at fixed parameters"
   cat("snow: true\n", file = file.path(folder, "basin.yml"), append = TRUE)
   status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
   expect_equal(status$state, "done")
-  project <- file.path(b$output, "B01")
+  project <- pdmS7:::.basin_project(b$output, "B01")
   entries <- read_project(project)$entries
   expect_equal(entries$type[1:3], c("project_start", "note", "data_registered"))
   note <- read_entry(project, entries$id[2])
@@ -169,7 +172,7 @@ test_that("a basin's mask is registered and its calibration scores by it", {
              file.path(folder, "basin.yml"))
   status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
   expect_equal(status$state, "done")
-  project <- file.path(b$output, "B01")
+  project <- pdmS7:::.basin_project(b$output, "B01")
   entries <- pdmS7:::.read_entries(pdmS7:::.project_path(project))
   card <- pdmS7:::.registration(entries)$scorecard
   expect_identical(unlist(card$mask$reason), "by hand")
@@ -188,7 +191,7 @@ test_that("a basin without the scoring keys runs as before them", {
   b <- make_basins(1)
   as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
   do.call(calibrate_batch, c(list(b$root, b$output), quick))
-  plain <- pdmS7:::.read_entries(pdmS7:::.project_path(file.path(b$output, "B01")))
+  plain <- pdmS7:::.read_entries(pdmS7:::.project_path(pdmS7:::.basin_project(b$output, "B01")))
   card <- pdmS7:::.registration(plain)$scorecard
   expect_null(card$mask)
   expect_null(card$peak_tolerance)
@@ -200,7 +203,7 @@ test_that("a basin without the scoring keys runs as before them", {
   again <- tempfile("batch-")
   on.exit(unlink(again, recursive = TRUE), add = TRUE)
   do.call(calibrate_batch, c(list(b$root, again), quick))
-  neutral <- pdmS7:::.read_entries(pdmS7:::.project_path(file.path(again, "B01")))
+  neutral <- pdmS7:::.read_entries(pdmS7:::.project_path(pdmS7:::.basin_project(again, "B01")))
   fit <- function(e) Filter(function(x) x$type == "auto_calibration", e)[[1]]$configuration
   expect_equal(fit(neutral), fit(plain))
 })
@@ -229,7 +232,7 @@ basin_comparison <- function(root, scale = 1, step_hours = 1,
 }
 
 comparison_rows <- function(output) {
-  review <- review_calibration(file.path(output, "B01"))
+  review <- review_calibration(pdmS7:::.basin_project(output, "B01"))
   review[review$item == "the rain comparison", ]
 }
 
@@ -240,11 +243,11 @@ test_that("a basin with choices: auto searches the rain comparison's rainfall fa
   basin_comparison(b$root)
   status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
   expect_equal(status$state, "done")
-  entries <- pdmS7:::.read_entries(pdmS7:::.project_path(file.path(b$output, "B01")))
+  entries <- pdmS7:::.read_entries(pdmS7:::.project_path(pdmS7:::.basin_project(b$output, "B01")))
   fit <- Filter(function(e) e$type == "auto_calibration", entries)[[1]]
   # The factor is searched over the comparison's range.
   expect_equal(c(fit$bounds$lower$fc, fit$bounds$upper$fc), c(0.9, 1.2))
-  review <- review_calibration(file.path(b$output, "B01"))
+  review <- review_calibration(pdmS7:::.basin_project(b$output, "B01"))
   row <- review[review$item == "rainfall factor", ]
   expect_match(row$finding, "0.900 to 1.200")
   expect_identical(row$level, "review")
@@ -301,4 +304,71 @@ test_that("the example basin.yml reads", {
   expect_null(s$mask_periods)
   expect_identical(s$choices, "manual")
   expect_null(s[["rainfall_factor", exact = TRUE]])
+})
+
+# Guards: each basin is a catchment folder holding 4_calibration, as a site's, which
+# catchment_status() and the app read
+test_that("each basin is a catchment folder holding 4_calibration", {
+  b <- make_basins(1)
+  as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
+  do.call(calibrate_batch, c(list(b$root, b$output), quick))
+  basin <- file.path(b$output, "B01")
+  module <- file.path(basin, "4_calibration")
+  project <- file.path(module, "project")
+  expect_true(file.exists(file.path(project, pdmS7:::.marker)))
+  expect_true(all(file.exists(file.path(module, c("handoff.yml", "summary.md")))))
+  expect_true(file.exists(file.path(basin, "index.md")))
+  # Nothing of the project left at the top of the basin's folder.
+  expect_setequal(list.files(basin), c("4_calibration", "index.md"))
+  h <- yaml::read_yaml(file.path(module, "handoff.yml"))
+  result <- read_projects(project)
+  expect_identical(h$module$name, "4_calibration")
+  expect_identical(h$project, "project")
+  expect_identical(h$candidate, result$candidate)
+  expect_equal(h$scores$calibration, result$candidate_score, tolerance = 1e-12)
+  expect_equal(h$scores$validation, result$validation_score, tolerance = 1e-12)
+  expect_false(h$protocol$staged)
+  # Four of the seven modules' rows say not run; 4_calibration is ok.
+  status <- catchment_status(basin, write = FALSE)
+  expect_identical(status$status[status$module == "4_calibration"], "ok")
+  expect_identical(sum(status$status == "not run"), length(pdmS7:::.modules) - 1L)
+  expect_identical(attr(status, "start"), file.path("4_calibration", "handoff.yml"))
+  expect_identical(pdmS7:::.app_project(basin), project)
+  # A finished basin passing through again keeps its hand-off as it was.
+  before <- tools::md5sum(file.path(module, "handoff.yml"))
+  do.call(calibrate_batch, c(list(b$root, b$output), quick))
+  expect_identical(tools::md5sum(file.path(module, "handoff.yml")), before)
+})
+
+# Guards: a batch run before 0.75.0, its project at <output>/<basin>, carries on where it
+# stopped once moved, with no step repeated
+test_that("a project in the layout before 0.75.0 is moved into 4_calibration and resumed", {
+  b <- make_basins(2)
+  as_person("Ann Custodian", "custodian", "ann") # nolint: object_usage_linter.
+  old <- file.path(b$output, "B01")
+  start_calibration_project(old, "B01", "B01", "Batch calibration", 20, "O", "S", id = "B01")
+  register_data(old, file.path(b$root, "B01", "forcing.csv"),
+                file.path(b$root, "B01", "flow.csv"), c("2023-10-08", "2023-10-28"),
+                c("2023-10-29", "2023-11-03"), wettest_years = 0)
+  status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
+  expect_identical(status$state, c("done", "done"))
+  expect_match(status$message[1], "Moved from the layout before 0.75.0")
+  expect_identical(status$message[2], "")
+  project <- pdmS7:::.basin_project(b$output, "B01")
+  expect_false(file.exists(file.path(old, pdmS7:::.marker)))
+  expect_false(file.exists(file.path(b$output, ".moving-B01")))
+  types <- read_project(project)$entries$type
+  # Started and registered once, before the move; the rest after it.
+  expect_identical(types[1:6], c("project_start", "data_registered", "structure_selected",
+                                 "auto_calibration", "candidate", "validation"))
+  expect_true(all(verify_project(project)$ok))
+  expect_identical(batch_results(b$output)$project, c("B01", "B02"))
+  # A move cut off half-way stops that basin, saying where its project is.
+  old2 <- file.path(b$output, "B02")
+  unlink(old2, recursive = TRUE)
+  start_calibration_project(old2, "B02", "B02", "Batch calibration", 40, "O", "S", id = "B02")
+  dir.create(file.path(b$output, ".moving-B02"))
+  status <- do.call(calibrate_batch, c(list(b$root, b$output), quick))
+  expect_identical(status$state, c("done", "failed"))
+  expect_match(status$message[2], "A move of B02 was interrupted")
 })
