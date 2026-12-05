@@ -14,29 +14,32 @@ knitr::opts_chunk$set(error = FALSE, collapse = TRUE, comment = "#>")
 
 The work that runs from RStudio or in a batch reads its settings from YAML files, not from
 arguments typed at the console. A settings file sits beside the data, says what was run, and
-can be run again. There are three:
+can be run again. There are four:
 
 | File | Drives | Read by | Made by |
 |---|---|---|---|
+| `rating.yml` | the rating's review: is the flow record sound? | [read_rating_settings()] | [new_catchment()] |
 | `rain.yml` | the rain comparison: which catchment rain to calibrate on | [read_rain_settings()] | [new_catchment()] or [new_rain_site()] |
-| `site.yml` | one site's calibration, from RStudio | [read_site_settings()] | [new_catchment()] or [new_site()] |
+| `site.yml` | one site's checks, calibration, diagnostics and uncertainty | [read_site_settings()] | [new_catchment()] or [new_site()] |
 | `basin.yml` | one basin's calibration in a batch | [calibrate_batch()], basin by basin | a copy of the template, or [camels_batch_folders()] |
 
 Each has a template in the package, with a comment on every key:
 
 ```{r templates, eval = FALSE}
-system.file("examples", c("rain.yml", "site.yml", "basin.yml"), package = "pdmS7")
+system.file("examples", c("rating.yml", "rain.yml", "site.yml", "basin.yml"), package = "pdmS7")
 ```
 
 This article shows how the files are read, how they connect, and what each key does. The
 script `system.file("examples", "settings_files.R", package = "pdmS7")` goes further, block by
-block in RStudio and commented throughout. On the practice catchment, it:
+block in RStudio and commented throughout. On the practice catchment of
+`new_catchment(practice = TRUE)`, it:
 
-1. compares the rain;
-2. calibrates the catchment as a site with `calibrate_site.R`, the checks first;
+1. reviews the rating with [review_rating()] and compares the rain with [compare_rain()];
+2. calibrates the catchment as a site, one call a module: [check_record()], then
+   [calibrate_site()], [diagnose_site()] and [input_uncertainty()];
 3. calibrates it again as a basin with [calibrate_batch()].
 
-It takes about three minutes.
+It takes about five minutes.
 
 ## One way of working
 
@@ -56,7 +59,10 @@ It takes about three minutes.
 
 `basin.yml` has no reader of its own. [calibrate_batch()] reads each basin's file when it
 reaches that basin, and a basin whose file needs fixing fails alone, with the reason in
-`batch-status.csv`, while the batch moves on.
+`batch-status.csv`, while the batch moves on. Each basin in the batch's output is laid out as
+a catchment's folder holding only `4_calibration`: its project in `4_calibration/project`,
+with `handoff.yml` and `summary.md` beside it and `index.md` above, so [catchment_status()]
+and [calibration_app()] take a basin's folder as they take a catchment's.
 
 ## Reading a settings file
 
@@ -105,10 +111,11 @@ rain$drop_one_gauge <- FALSE      # quicker, for this article
 rain <- read_rain_settings(rain)
 ```
 
-The scripts find settings already in the session: `compare_rain.R` uses `rain_settings` and
-`calibrate_site.R` uses `settings`. One caution: if `rain.yml` is edited after it was read,
-`compare_rain.R` reads the file again and says so, and the changes made in R are lost. Change
-the file or the list, not both.
+Each module function takes the settings so changed, the file, or the catchment's folder:
+`compare_rain(rain)`, `calibrate_site(site)`. The starter scripts find settings already in the
+session: `compare_rain.R` uses `rain_settings` and `calibrate_site.R` uses `settings`. One
+caution: if `rain.yml` is edited after it was read, `compare_rain.R` reads the file again and
+says so, and the changes made in R are lost. Change the file or the list, not both.
 
 ## From rain to calibration
 
@@ -207,7 +214,7 @@ keys are scored alike:
 | `choices` | `auto` or `manual` | `manual` |
 
 [scoring_inputs()] turns them into what a project registers: the mask, the peak tolerance and
-the decisions. `calibrate_site.R` and [calibrate_batch()] both call it. Here it builds the
+the decisions. [calibrate_site()] and [calibrate_batch()] both call it. Here it builds the
 practice site's, and then a basin's with the same comparison and `choices: auto`:
 
 ```{r scoring}

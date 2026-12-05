@@ -192,6 +192,24 @@ step already done, and moved on. The others ran in full. Each catchment's random
 points come from its own name, so B01 gets the same result whether it runs alone or with a
 hundred others.
 
+## What it writes
+
+Each catchment gets a folder in the results, laid out as a single site's catchment folder
+holding only its calibration module: the project at `4_calibration/project`, `handoff.yml`
+and `summary.md` beside it, and `index.md` saying what has run.
+`batch-status.csv` is at the top.
+
+```{r layout}
+list.files(file.path(results, "B01"))
+list.files(file.path(results, "B01", "4_calibration"))
+```
+
+So a catchment of a batch opens in the app as any catchment does, with
+`calibration_app(file.path(results, "B01"))`, and its trials by hand go in the same log. A
+results folder written before pdmS7 0.75.0 held each project at the top of the catchment's
+folder; the batch moves it into `4_calibration/project` the next time it runs, checks the log
+and carries on where it stopped.
+
 ## While it runs
 
 On a long batch, open a second R session and look at progress at any time:
@@ -295,7 +313,7 @@ may have stopped in the wrong place.
 
 ```{r starts}
 agreement <- do.call(rbind, lapply(table$project, function(id) {
-  fit <- read_entry(file.path(results, id), 4)
+  fit <- read_entry(file.path(results, id, "4_calibration", "project"), 4)
   scores <- unlist(fit$start_results$objective)
   data.frame(basin = id, best = signif(min(scores), 3), worst = signif(max(scores), 3),
              finished = sum(unlist(fit$start_results$convergence) == 0))
@@ -318,7 +336,7 @@ are compared as the faster and the slower of the pair.
 
 ```{r recovery, fig.cap="Fitted against true values, one point per catchment. Points on the line are exact."}
 pairs <- do.call(rbind, lapply(table$project, function(id) {
-  fitted <- read_entry(file.path(results, id), 4)$configuration
+  fitted <- read_entry(file.path(results, id, "4_calibration", "project"), 4)$configuration
   value <- function(cfg) {
     k <- sort(c(cfg$surface$k1, cfg$surface$k2))
     c(fc = cfg$fc, cmax = cfg$distribution$cmax, kg = cfg$recharge$kg, k_fast = k[1],
@@ -365,13 +383,13 @@ other calibration (see [Calibration records](calibration-log.html)). Start the
 review with the worst performers:
 
 ```{r verify}
-folders <- file.path(results, table$project)
+folders <- table$path
 table(intact = vapply(folders, function(f) all(verify_project(f)$ok), logical(1)))
 ```
 
 ```{r reports, eval=FALSE}
 worst <- table[order(validation_score)][1:5]
-for (f in file.path(results, worst$project)) build_report(f)
+for (f in worst$path) build_report(f)
 ```
 
 ```{r cleanup, include=FALSE}
@@ -389,7 +407,7 @@ unlink(c(basins, results), recursive = TRUE)
 | Check progress | `batch_status(results)` from another session |
 | After a crash or restart | Run the same command again |
 | Fix a failure | Correct the data, then `calibrate_batch(..., only = "ID")` |
-| Collect | `batch_results(results)` |
+| Collect | `batch_results(results)`; each catchment's project in `results/<id>/4_calibration/project` |
 | Review | `verify_project()`, `build_report()` on the worst first, then sign off |
 
 For many model structures in each catchment rather than one, see

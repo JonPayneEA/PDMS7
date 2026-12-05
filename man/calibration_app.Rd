@@ -8,7 +8,7 @@ calibration_app(project = NULL)
 }
 \arguments{
 \item{project}{Optional: a calibration project folder, a catchment's folder or a
-\code{site.yml} file.}
+\code{site.yml} file, or a basin's folder in a \code{\link[=calibrate_batch]{calibrate_batch()}} output folder.}
 }
 \value{
 A Shiny app object; printing it, as at the console, runs it.

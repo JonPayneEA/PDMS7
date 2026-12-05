@@ -288,7 +288,7 @@ per_basin <- lapply(sample$basin, function(id) {
   day <- substr(f$time, 1, 10)
   cal <- match(meta$calibration[[1]], day):max(which(day == meta$calibration[[2]]))
   val <- match(meta$validation[[1]], day):max(which(day == meta$validation[[2]]))
-  project <- file.path(output, id)
+  project <- file.path(output, id, "4_calibration", "project")
   fitted <- pdm_from_config(read_entry(project, read_projects(project)$candidate)$configuration)
   q90 <- unname(stats::quantile(obs[cal], 0.9, na.rm = TRUE))
   ttp <- suppressWarnings(pdm_response_time(fitted, flow = q90))$time_to_peak_h

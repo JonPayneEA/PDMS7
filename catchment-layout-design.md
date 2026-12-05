@@ -228,6 +228,12 @@ A basin in a batch is a catchment folder that holds only `4_calibration`. `basin
 but each basin's project becomes `<basin>/4_calibration/`. The batch can then pass a basin
 to `catchment_status()` and `calibration_app()` like any other.
 
+Built in 0.75.0 (`batch-layout-plan.md`). The project is at `<basin>/4_calibration/project`,
+as a site's, with `handoff.yml` and `summary.md` beside it and `index.md` in the basin's
+folder. A project in the old layout, `<output>/<basin>`, is moved there and verified the next
+time the batch runs. The batch keeps its own steps rather than calling `calibrate_site()`, so
+no basin's calibration changes.
+
 ### The scripts
 
 `calibrate_site.R` becomes about 50 lines, as `compare_rain.R` did in 0.69.0. Each step
@@ -266,7 +272,7 @@ Five PRs, each releasable alone:
    into `4_calibration`, beside the model it exports, and the comparison with an earlier model
    by `diagnose_site()` into `5_diagnostics`, where the script wrote them.
 4. **0.75.0, the batch:** basin projects under `4_calibration/`, and the tour and the article
-   rewritten for the new layout.
+   rewritten for the new layout. Built.
 5. **0.76.0, 7_postprocessing:** `postprocess_site()` and `postproc.yml`, with reach.postproc in
    Suggests; `catchment_status()` lists the seventh module.
 

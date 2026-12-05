@@ -109,7 +109,7 @@ review_calibration <- function(project, drop = 0.1) {
 #' @export
 review_batch <- function(output, drop = 0.1) {
   status <- batch_status(output)
-  folders <- file.path(output, status$basin)
+  folders <- .basin_project(output, status$basin)
   started <- file.exists(file.path(folders, .marker))
   .check(any(started), "No projects have been started yet")
   rows <- lapply(which(started), function(i) {

@@ -1,3 +1,33 @@
+# pdmS7 0.75.0
+
+- **The batch in the catchment layout.** The fourth step of `catchment-layout-design.md`, as
+  `batch-layout-plan.md` set out.
+  - Each basin in a `calibrate_batch()` output folder is a catchment folder holding only
+    `4_calibration`, as a site's. The project is at `<output>/<basin>/4_calibration/project`,
+    not `<output>/<basin>`.
+  - Once a basin is done, `handoff.yml` (the candidate, its structure, its scores, the
+    protocol and what wants review) and `summary.md` are written beside the project, and
+    `index.md` in the basin's folder. They are written again only when what they say changes.
+  - `catchment_status()` and `calibration_app()` take a basin's folder as they take a
+    catchment's.
+  - `batch_results()`, `review_batch()` and `batch_events()` read the new layout.
+    `batch_results()$path` gives each project's folder.
+- **Batches from before 0.75.0 carry on.** A basin's project in the old layout is moved into
+  `4_calibration/project` before its steps, checked with `verify_project()`, and noted in
+  `batch-status.csv`. No step is repeated. A basin whose move was cut off stops with the folder
+  its project is in.
+- **No calibration changes.** The batch keeps its own steps rather than calling
+  `calibrate_site()`, which would change every basin's result. On a synthetic batch of three
+  basins, plain and staged with a test window, `batch_results()`, `review_batch()` and
+  `batch_events()` match 0.74.1's exactly, and so do they after 0.74.1's own output folders are
+  moved.
+- **The settings tour rewritten** (`inst/examples/settings_files.R`). It starts from
+  `new_catchment(practice = TRUE)`, reviews the rating, compares the rain, then calls one
+  function a module (`check_record()`, `calibrate_site()`, `diagnose_site()`,
+  `input_uncertainty()`) with `index.md` read between, and ends with a batch in the new
+  layout. The articles "Settings files" and "Calibrating many catchments" follow, and the
+  project paths in `large-sample.Rmd` and `ar-error-correction.Rmd` are the new ones.
+
 # pdmS7 0.74.1
 
 - **Manual and automatic calibration in one log.** The rest of the third step of
