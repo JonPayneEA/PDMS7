@@ -305,6 +305,8 @@ reference:
   - scoring_inputs
   - new_catchment
   - catchment_status
+  - review_rating
+  - read_rating_settings
   - compare_rain
   - new_rain_site
   - read_rain_settings

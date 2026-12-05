@@ -174,129 +174,56 @@
   reference_rain <- recommended$series[1]
   spread_series <- unique(c(reference_rain, intersect(names_r, names(built))))
 
-  # The flow record checked with reach.rate, where stage is given: read from stage_file, or
-  # downloaded there with reach.io when missing and flow_station_wiski is set.
-  record_check <- NULL
-  gaugings_vs_rating <- NULL
-  stage <- NULL
-  gaugings <- NULL
-  ratings <- NULL
-  in_force <- NULL
-  # With only the WISKI ID, the stage is kept as stage_<id>.csv in data_folder: downloaded the
-  # first time, read from there after.
-  if (is.null(stage_file) && !is.null(flow_station_wiski)) {
-    stage_file <- paste0("stage_", flow_station_wiski, ".csv")
+  # The rating: what the rating module found, read from 2_rating/handoff.yml beside this folder
+  # (review_rating()). For one release rain.yml may still give the rating's settings: then the
+  # rating module runs here, on this run's flow and with the reference rain for the dry steps,
+  # into 2_rating, and the balance reads its results as they stand.
+  rating_folder <- file.path(dirname(output_folder), "2_rating")
+  rating_core <- NULL
+  if (!is.null(stage_file) || !is.null(flow_station_wiski) || !is.null(gaugings_file) ||
+        !is.null(ratings_file)) {
+    message("rain.yml gives the rating's settings. They belong in rating.yml now, for ",
+            "review_rating(); rain.yml takes them until pdmS7 0.74.0. This run reviews the ",
+            "rating into ", rating_folder, ".")
+    given <- mget(.rating_keys_in_rain, envir = environment())
+    rating_settings <- .check_rating_settings(
+      c(list(data_folder = data_folder, output_folder = rating_folder, flow_file = flow_file,
+             step_hours = step_hours, period_from = period_from, period_to = period_to),
+        given[!vapply(given, is.null, logical(1))]),
+      file = NULL, mtime = NULL, home = NULL)
+    dir.create(rating_folder, showWarnings = FALSE)
+    say("The rating, into %s", rating_folder)
+    rating_core <- .rating_core(rating_settings, grid$time, flow, rains[[reference_rain]], say,
+                                report)
+    .rating_finish(rating_core, rating_settings, grid$time, report, say)
   }
-  # The gaugings and the ratings: a file name in data_folder, a data frame as exported, or one
-  # reach.rate has already read (it has the columns reach.rate gives).
-  read_or_take <- function(x, read, made_by_read) {
-    .rain_read_or_take(x, read, made_by_read, data_folder)
+  rating <- .rating_read_handoff(rating_folder, grid$time, step_hours)
+  if (!is.null(rating_core)) {
+    # Run here: the results as they stand, not as read back from the files.
+    rating$record <- if (!is.null(rating_core$record_check)) {
+      .diagnosis_record(rating_core$record_check)
+    }
+    rating$limbs <- rating_core$gaugings_vs_rating
+    rating$band <- rating_core$band
+    rating$band_share <- rating_core$rating_band_share
+    rating$candidate_flow <- rating_core$candidate_flow
+    rating$stage <- rating_core$stage
+    off <- if (!is.null(rating_core$record_check)) rating_core$record_check$off_curve
+    rating$mask <- if (!is.null(off) && nrow(off)) {
+      data.frame(from = off$start, to = off$end, reason = "flow off the applied rating")
+    }
+    from_band <- .rain_handoff_band(rating_core$band_curve, rating_core$band_label)
+    rating$rating_band <- from_band$band
+    rating$rating_band_source <- from_band$source
   }
-  record_skip <- .rain_record_skip(stage_file, step_hours,
-                                           requireNamespace("reach.rate", quietly = TRUE))
-  if (is.null(record_skip)) {
-    stage_path <- here(stage_file)
-    if (!file.exists(stage_path) && !is.null(flow_station_wiski)) {
-      if (!requireNamespace("reach.io", quietly = TRUE)) {
-        stop("Downloading the stage needs the reach.io package: ",
-             "remotes::install_github(\"JonPayneEA/reach.io\").",
-             call. = FALSE)
-      }
-      # The station's 15-minute level measure, the qualified one first; a year at a time, each
-      # request after a pause, as the EA asks.
-      .rain_download_stage(
-        flow_station_wiski, stage_path, period_from, period_to,
-        find = function(id) {
-          Sys.sleep(1)
-          reach.io::find_stations(wiski_ids = id)
-        },
-        chunks = reach.io::make_date_chunks,
-        fetch = function(measure, from, to) {
-          Sys.sleep(1)
-          reach.io::fetch_readings(measure, from, to)
-        },
-        say = say)
-    }
-    if (!file.exists(stage_path)) {
-      stop("Cannot find ", stage_path, ". Set flow_station_wiski to download it.", call. = FALSE)
-    }
-    stage_series <- read_hydro_series(stage_path)
-    stage <- stage_series$value[match(as.numeric(grid$time), as.numeric(stage_series$time))]
-
-    # The gaugings, and the rating's top from the highest of them unless top_stage_m is set.
-    if (!is.null(gaugings_file)) {
-      gaugings <- read_or_take(gaugings_file,
-                               function(x) reach.rate::read_gaugings(x, quiet = TRUE),
-                               c("stage_m", "discharge_cms", "station_id"))
-      gaugings <- .rain_gaugings(gaugings, gauging_station_id)
-    }
-    top_stage <- if (!is.null(top_stage_m)) {
-      top_stage_m
-    } else if (!is.null(gaugings)) {
-      max(gaugings$stage_m)
-    }
-
-    # The station's ratings, and the gaugings against the one in force (the one starting last).
-    if (!is.null(ratings_file)) {
-      limbs <- read_or_take(ratings_file,
-                            reach.rate::read_operational_ratings,
-                            c("rating_key", "lower_level", "upper_level", "C", "a", "n"))
-      if (!is.null(rating_station_id)) limbs <- limbs[limbs$station_id %in% rating_station_id, ]
-      if (!nrow(limbs)) {
-        stop("No ratings for station ", rating_station_id, " in ratings_file.",
-             call. = FALSE)
-      }
-      ratings <- reach.rate::operational_rating_tables(limbs)
-      if (!length(ratings$tables)) {
-        stop("None of the station's ratings in ratings_file could be built.", call. = FALSE)
-      }
-      if (!is.null(gaugings)) {
-        in_force <- .rain_in_force(limbs, ratings$tables)
-        compared <- reach.rate::compare_gaugings_to_rating(ratings$tables[[in_force]], gaugings)
-        gaugings_vs_rating <- as.data.frame(compared$limbs)
-        gaugings_vs_rating$rating <- in_force
-        data.table::fwrite(compared$gaugings[, c("observation_time", "stage_m", "discharge_cms",
-                                     "discharge_predicted_cms", "residual_pct", "within_tol")],
-               .rain_out(output_folder, "gaugings_vs_rating.csv"))
-      }
-    }
-
-    # Dry steps: no more than dry_rain_mm over the last dry_hours of the reference rain.
-    dry <- .rain_dry_steps(rains[[reference_rain]], step_hours, dry_hours, dry_rain_mm)
-
-    record <- data.frame(time = grid$time,
-                         stage_m = stage,
-                         discharge_cms = ifelse(is.finite(flow) & flow >= 0, flow, NA_real_))
-    record_check <- tryCatch(
-      reach.rate::check_flow_record(record,
-                                    top_stage_m = top_stage,
-                                    bankfull_stage_m = bankfull_stage_m,
-                                    stage_uncertainty_m = stage_uncertainty_m,
-                                    dry = dry,
-                                    ratings = ratings),
-      error = function(e) {
-        record_skip <<- conditionMessage(e)
-        NULL
-      })
-    if (!is.null(record_check)) {
-      checks <- as.data.frame(reach.rate::assessment_checks(record_check$assessment))
-      data.table::fwrite(checks[, c("check_id", "status", "message")],
-             .rain_out(output_folder, "record_checks.csv"))
-      data.table::fwrite(record_check$periods, .rain_out(output_folder, "record_periods.csv"))
-      data.table::fwrite(record_check$revisions, .rain_out(output_folder, "record_revisions.csv"))
-      data.table::fwrite(record_check$off_curve, .rain_out(output_folder, "record_off_curve.csv"))
-
-      # HOW TO READ record_curves.png: inst/notes/rain_comparison_plots.R
-      if (nrow(record_check$periods) > 1 || nrow(record_check$off_curve) > 0) {
-        png_of("record_curves.png", function() print(ggplot2::autoplot(record_check)))
-      }
-    }
-  }
+  record_check <- rating$record
+  gaugings_vs_rating <- rating$limbs
+  rating_band_share <- rating$band_share
 
   # The record's highest stage against the stage at the largest event's peak. A stage far above
   # every event found, at a time no event peaked, is more often a spike in the stage record
   # than an event: it then inflates the flow said to come from above the rating's top.
-  stage_note <- .rain_stage_note(stage, floods, grid$time)
+  stage_note <- .rain_stage_note(rating$stage, floods, grid$time)
 
   diagnosis <- balance_diagnosis(grid$time,
                                  flow,
@@ -311,255 +238,48 @@
   data.table::fwrite(diagnosis$gap, .rain_out(output_folder, "balance_gap.csv"))
   data.table::fwrite(diagnosis$floods, .rain_out(output_folder, "balance_floods.csv"))
 
-  # Whether the rating needs more work, and which: a candidate rating from the gaugings, more
-  # gaugings, a question for the hydrometry team, or nothing.
+  # The balance again, on the flow the candidate rating gives from the stage.
+  candidate_gap <- NULL
+  if (!is.null(rating$candidate_flow)) {
+    candidate_gap <- balance_diagnosis(grid$time,
+                                       rating$candidate_flow,
+                                       rains[spread_series],
+                                       pe,
+                                       area_km2,
+                                       floods,
+                                       reference = reference_rain,
+                                       water_year_start = year_start_month)$gap
+    data.table::fwrite(rbind(cbind(flow = "archived", diagnosis$gap),
+                             cbind(flow = "candidate rating", candidate_gap)),
+                       .rain_out(output_folder, "balance_with_candidate.csv"))
+  }
+
+  # With the candidate's band, the diagnosis again: the rating's own uncertainty joins the
+  # flow's bound.
+  if (!is.null(rating_band_share)) {
+    diagnosis <- balance_diagnosis(grid$time,
+                                   flow,
+                                   rains[spread_series],
+                                   pe,
+                                   area_km2,
+                                   floods,
+                                   reference = reference_rain,
+                                   water_year_start = year_start_month,
+                                   record_check = record_check,
+                                   rating_band = rating_band_share)
+    data.table::fwrite(diagnosis$suspects, .rain_out(output_folder, "balance_diagnosis.csv"))
+    data.table::fwrite(diagnosis$gap, .rain_out(output_folder, "balance_gap.csv"))
+  }
+
+  # Whether the rating needs more work, and which, with the balance's view added to the rating
+  # module's: a candidate rating from the gaugings, more gaugings, a question for the
+  # hydrometry team, or nothing. The band, where there is one, decides whether to refit.
   follow_up <- rating_follow_up(diagnosis,
                                 record_check = record_check,
-                                gaugings = gaugings_vs_rating)
+                                gaugings = gaugings_vs_rating,
+                                band = rating$band)
   data.table::fwrite(follow_up$findings, .rain_out(output_folder, "rating_follow_up.csv"))
   say("  rating: %s", follow_up$verdict)
-
-  # The candidate rating: fitted from the gaugings at the breakpoints of the rating in force (as
-  # many as the gaugings span), so the two compare limb by limb; assessed, exported and written
-  # up for review in candidate_rating/; and, with stage, the balance worked out again on the
-  # flow it gives. It is evidence for the team who own the rating, not a replacement.
-  candidate <- NULL
-  candidate_gap <- NULL
-  rating_band_share <- NULL
-  band <- NULL
-  band_curve <- NULL
-  band_source <- NULL
-  band_label <- NULL
-  structure_range <- NULL
-  candidate_compared <- NULL
-  candidate_note <- NULL
-  candidate_folder <- file.path(output_folder, "candidate_rating")
-  want_candidate <- switch(candidate_rating,
-                           auto = follow_up$verdict == "fit a candidate rating",
-                           always = TRUE,
-                           never = FALSE,
-                           stop("candidate_rating must be \"auto\", \"always\" or \"never\".",
-                                call. = FALSE))
-  candidate_skip <- if (!want_candidate) {
-    if (candidate_rating == "never") {
-      "candidate_rating is \"never\""
-    } else {
-      "the gaugings do not call for one"
-    }
-  } else if (is.null(gaugings)) {
-    "it needs gaugings_file, and stage (stage_file or flow_station_wiski) for the check that reads it"
-  }
-  if (is.null(candidate_skip)) {
-    say("  fitting a candidate rating from %d gaugings", nrow(gaugings))
-    dir.create(candidate_folder, showWarnings = FALSE)
-    # reach.rate's rating_uncertainty() gives the band source by source; an older reach.rate
-    # has only the bootstrap.
-    has_e2 <- exists("rating_uncertainty", envir = asNamespace("reach.rate"), inherits = FALSE)
-    in_force_table <- if (!is.null(in_force)) ratings$tables[[in_force]]
-    breaks <- if (!is.null(in_force_table)) {
-      b <- sort(in_force_table@table$lower_level)[-1]
-      b[b > min(gaugings$stage_m) & b < max(gaugings$stage_m)]
-    }
-    # The fit's own warnings (a limb's bootstrap draws that failed, say) go to the report.
-    note_warning <- function(w) {
-      candidate_note <<- c(candidate_note, sub("\\s+$", "", conditionMessage(w)))
-      invokeRestart("muffleWarning")
-    }
-    candidate <- withCallingHandlers(
-      tryCatch(
-        reach.rate::fit_rating(gaugings,
-                               controls = if (length(breaks)) breaks,
-                               breakpoint_origin = "existing_rating",
-                               n_boot = if (has_e2) 0L else candidate_boot,
-                               seed = 1,
-                               quiet = TRUE),
-        error = function(e) {
-          # Too few gaugings on some limb: one limb over them all, said so in the report.
-          candidate_note <<- c(candidate_note,
-                               sprintf(paste("The rating in force's breakpoints (%s m) could not",
-                                             "be fitted (%s), so the candidate has one limb."),
-                                       toString(round(breaks, 3)), conditionMessage(e)))
-          reach.rate::fit_rating(gaugings,
-                                 n_boot = if (has_e2) 0L else candidate_boot,
-                                 seed = 1,
-                                 quiet = TRUE)
-        }),
-      warning = note_warning)
-    candidate_assessment <- reach.rate::assess_rating(candidate)
-    reach.rate::export_rating(candidate,
-                              candidate_assessment,
-                              file.path(candidate_folder, "export"),
-                              overwrite = TRUE)
-    # The review page needs rmarkdown, knitr and pandoc; without them the export still stands.
-    if (requireNamespace("rmarkdown", quietly = TRUE) &&
-          requireNamespace("knitr", quietly = TRUE) && rmarkdown::pandoc_available()) {
-      reach.rate::rating_report(candidate,
-                                candidate_assessment,
-                                path = file.path(candidate_folder, "rating_report.html"),
-                                title = "Candidate rating from the gaugings",
-                                overwrite = TRUE)
-    } else {
-      candidate_note <- c(candidate_note,
-                          paste("The review page needs rmarkdown, knitr and pandoc; install",
-                                "them to have rating_report.html written."))
-    }
-    if (!is.null(in_force_table)) {
-      candidate_compared <- reach.rate::compare_ratings(in_force_table, candidate)
-      data.table::fwrite(candidate_compared$discharge, file.path(candidate_folder, "candidate_vs_in_force.csv"))
-    }
-    # The balance again, on the flow the candidate gives from the stage.
-    if (!is.null(stage)) {
-      has_stage <- is.finite(stage)
-      candidate_flow <- rep(NA_real_, length(stage))
-      # Stages beyond the gaugings are extrapolated: said in the report, not left as a warning.
-      candidate_flow[has_stage] <- withCallingHandlers(
-        logger::with_log_threshold(
-          reach.rate::apply_rating(candidate, data.frame(stage = stage[has_stage]))$discharge,
-          threshold = logger::WARN),
-        warning = function(w) {
-          candidate_note <<- c(candidate_note, sub("\\s+$", "", conditionMessage(w)))
-          invokeRestart("muffleWarning")
-        })
-      candidate_gap <- balance_diagnosis(grid$time,
-                                         candidate_flow,
-                                         rains[spread_series],
-                                         pe,
-                                         area_km2,
-                                         floods,
-                                         reference = reference_rain,
-                                         water_year_start = year_start_month)$gap
-      data.table::fwrite(rbind(cbind(flow = "archived", diagnosis$gap),
-                   cbind(flow = "candidate rating", candidate_gap)),
-             file.path(candidate_folder, "balance_with_candidate.csv"))
-    }
-
-    # The candidate's band, at each stage the record reaches (or, without stage, every centimetre
-    # the gaugings span), with the steps at each: the combined band (sampling and the shared
-    # gauging error) where gauging_uncertainty is given, the sampling band where it is not.
-    # Neither has stage error in it, so it is a lower bound.
-    lims <- NULL
-    if (candidate_boot > 0) {
-      quietly <- .rain_quietly
-      # With reach.rate's rating_uncertainty(), the combined band where the shared gauging error
-      # is given, else sampling, and the range of other reasonable structures (a range, not an
-      # interval); otherwise the bootstrap's band, sampling only.
-      candidate_band <- .rain_candidate_band(
-        candidate, stage, gaugings, has_e2, candidate_boot, gauging_uncertainty, gauging_group,
-        rr = list(rating_uncertainty = if (has_e2) reach.rate::rating_uncertainty,
-                  uncertainty_bands = if (has_e2) reach.rate::uncertainty_bands,
-                  rating_bootstrap = reach.rate::rating_bootstrap,
-                  apply_rating_interval = reach.rate::apply_rating_interval))
-      candidate_note <- c(candidate_note, candidate_band$notes)
-      hs <- candidate_band$hs
-      n_at <- candidate_band$n_at
-      gauged <- candidate_band$gauged
-      lims <- candidate_band$lims
-      band_source <- candidate_band$band_source
-      structure_range <- candidate_band$structure_range
-      if (!is.null(candidate_band$bands_all)) {
-        data.table::fwrite(candidate_band$bands_all, file.path(candidate_folder, "candidate_uncertainty.csv"))
-        data.table::fwrite(candidate_band$sources_done,
-               file.path(candidate_folder, "candidate_uncertainty_sources.csv"))
-      }
-    }
-    band_label <- .rain_band_label(band_source, gauging_uncertainty)
-    if (!is.null(lims)) {
-      summary_of_band <- .rain_band_summary(
-        hs, n_at, lims, with_stage = !is.null(stage),
-        in_force_cms = if (!is.null(in_force_table)) {
-          quietly(reach.rate::apply_rating(in_force_table, data.frame(stage = hs))$discharge)
-        },
-        gauged = gauged)
-      band_curve <- summary_of_band$curve
-      rating_band_share <- summary_of_band$share
-      band <- summary_of_band$band
-      data.table::fwrite(band_curve, file.path(candidate_folder, "candidate_band.csv"))
-    }
-  }
-
-  # With the band, the diagnosis and the follow-up again: the rating's own uncertainty joins the
-  # flow's bound, and the band, not the rule of thumb, decides whether to refit.
-  if (!is.null(rating_band_share) || !is.null(band)) {
-    if (!is.null(rating_band_share)) {
-      diagnosis <- balance_diagnosis(grid$time,
-                                     flow,
-                                     rains[spread_series],
-                                     pe,
-                                     area_km2,
-                                     floods,
-                                     reference = reference_rain,
-                                     water_year_start = year_start_month,
-                                     record_check = record_check,
-                                     rating_band = rating_band_share)
-      data.table::fwrite(diagnosis$suspects, .rain_out(output_folder, "balance_diagnosis.csv"))
-      data.table::fwrite(diagnosis$gap, .rain_out(output_folder, "balance_gap.csv"))
-    }
-    follow_up <- rating_follow_up(diagnosis,
-                                  record_check = record_check,
-                                  gaugings = gaugings_vs_rating,
-                                  band = band)
-    data.table::fwrite(follow_up$findings, .rain_out(output_folder, "rating_follow_up.csv"))
-    say("  rating, with the candidate's band: %s", follow_up$verdict)
-  }
-
-  # HOW TO READ candidate_band.png: inst/notes/rain_comparison_plots.R
-  if (!is.null(band_curve)) png_of("candidate_band.png", function() {
-    b <- band_curve[order(band_curve$stage_m), ]
-    b$lower_cms <- pmax(b$lower_cms, 1e-4)
-    pos <- function(x) x[is.finite(x) & x > 0]
-    graphics::par(mfrow = c(1, 2), mar = c(4.5, 4.5, 2, 1))
-    graphics::plot(range(pos(c(b$median_cms, b$upper_cms, b$in_force_cms,
-                               gaugings$discharge_cms))) * c(0.7, 1),
-                   range(b$stage_m, gaugings$stage_m),
-                   type = "n",
-                   log = "x",
-                   xlab = "Flow, m3/s (log scale)",
-                   ylab = "Stage, m",
-                   main = "The candidate rating, its band, and the rating in force")
-    graphics::polygon(c(b$lower_cms, rev(b$upper_cms)),
-                      c(b$stage_m, rev(b$stage_m)),
-                      col = grDevices::adjustcolor("#1B6F80", 0.25),
-                      border = NA)
-    graphics::lines(b$median_cms, b$stage_m, col = "#1B6F80", lwd = 2)
-    if (!is.null(b$in_force_cms)) {
-      graphics::lines(b$in_force_cms, b$stage_m, col = "#B3261E", lwd = 1.5)
-    }
-    graphics::points(gaugings$discharge_cms, gaugings$stage_m, pch = 19, cex = 0.7)
-    graphics::abline(h = max(gaugings$stage_m), lty = 2, col = "grey40")
-    graphics::legend("topleft",
-                     bty = "n",
-                     cex = 0.75,
-                     c("Candidate", sprintf("Its 95%% band (%s)", band_label), "Rating in force",
-                       "Gaugings", "Highest gauging"),
-                     col = c("#1B6F80", grDevices::adjustcolor("#1B6F80", 0.25), "#B3261E",
-                             "black", "grey40"),
-                     lwd = c(2, 8, 1.5, NA, 1),
-                     lty = c(1, 1, 1, NA, 2),
-                     pch = c(NA, NA, NA, 19, NA))
-    # The gaugings against both ratings, by date.
-    when <- gaugings$observation_time
-    if (is.null(when) || !any(!is.na(when))) {
-      graphics::plot.new()
-      graphics::text(0.5, 0.5, "The gaugings carry no dates.")
-      return(invisible())
-    }
-    at <- function(curve) {
-      stats::approx(b$stage_m, curve, xout = gaugings$stage_m, rule = 2)$y
-    }
-    res_c <- 100 * (gaugings$discharge_cms / at(b$median_cms) - 1)
-    res_f <- if (!is.null(b$in_force_cms)) 100 * (gaugings$discharge_cms / at(b$in_force_cms) - 1)
-    yr <- range(c(-25, 25, res_c, res_f), finite = TRUE)
-    graphics::plot(when, res_c, ylim = yr, pch = 19, col = "#1B6F80", cex = 0.8, xlab = "",
-                   ylab = "Gauged flow against the rating, %",
-                   main = "The gaugings against each rating, by date")
-    if (!is.null(res_f)) graphics::points(when, res_f, pch = 1, col = "#B3261E", cex = 0.8)
-    graphics::abline(h = 0, col = "grey50")
-    graphics::abline(h = c(-10, 10), lty = 3, col = "grey70")
-    graphics::legend("topleft", bty = "n", cex = 0.75,
-                     c("Against the candidate", if (!is.null(res_f)) "Against the rating in force"),
-                     pch = c(19, if (!is.null(res_f)) 1),
-                     col = c("#1B6F80", if (!is.null(res_f)) "#B3261E"))
-  }, width = 2000)
 
   # HOW TO READ balance_years.png: inst/notes/rain_comparison_plots.R
   if (diagnosis$gap$kind != "not assessed") png_of("balance_years.png", function() {
@@ -690,12 +410,11 @@
   # record check. Flow above the top of the rating is uncertain, not wrong, and is not masked.
   handoff_mask <- .rain_handoff_mask(
     recommended$series[1], missed_all$missed[, match(recommended$series[1], names_r)], floods,
-    grid$time, record_check)
+    grid$time, rating$mask)
   # The rating's band, as shares of the flow, for the peak tolerance: the candidate rating's band
   # from the gaugings, the best estimate here of how far the rated flow may be from the true flow.
-  handoff_rating <- .rain_handoff_band(band_curve, band_label)
-  handoff_band <- handoff_rating$band
-  handoff_band_source <- handoff_rating$source
+  handoff_band <- rating$rating_band
+  handoff_band_source <- rating$rating_band_source
   write_calibration_inputs(file.path(output_folder, "handoff.yml"),
                            rain = stats::setNames(recommended$file, recommended$series),
                            period = c(period_from, period_to),
@@ -711,7 +430,9 @@
                            module = .module_record("1_rain", sprintf(
                              "%s recommended; %d warning%s", recommended$series[1],
                              length(handoff_warnings),
-                             if (length(handoff_warnings) == 1) "" else "s")))
+                             if (length(handoff_warnings) == 1) "" else "s"),
+                             catchment = dirname(output_folder),
+                             read = if (!is.null(rating)) "2_rating"))
 
   # The ranking and the weights in the console too.
   print(ranking[, c("rain", "mean_rank", "runoff_ratio", "total_apart_pct", "response_r",

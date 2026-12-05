@@ -22,7 +22,10 @@ results file, or \code{NULL}), \code{bayes_generations} (the length of the Bayes
 that effort thorough runs), \code{owner}, \code{steward}, \code{rain_comparison} (the rain comparison's
 folder, or \code{NULL}), \code{calibration_inputs} (what \code{\link[=read_calibration_inputs]{read_calibration_inputs()}} read there, its
 warnings included, or \code{NULL}), \code{rain_from_comparison} and \code{rain_error_from_comparison}
-(whether the rain and its error came from there), \code{forecast_use} (\code{"stage"},
+(whether the rain and its error came from there), \code{rating_review} (what
+\verb{2_rating/handoff.yml} beside the file holds, read back, or \code{NULL}), \code{rating_mask} (its
+flow off the curve, used when there is no rain comparison), \code{highest_gauged_from_rating}
+(whether \code{highest_gauged_m3s} came from there), \code{forecast_use} (\code{"stage"},
 \code{"hydrodynamic_rated"} or \code{"hydrodynamic_own"}), and \code{file} and \code{home}, where the
 settings came from.
 }
@@ -47,6 +50,11 @@ unless \code{rain_error} is given. Give the rain that way or in \code{data: rain
 catchment's folder (see \code{\link[=new_catchment]{new_catchment()}}), a \code{site.yml} that gives neither takes the rain
 from \verb{1_rain} beside it, once the comparison has run there. Settings read again in R take
 their rain from the comparison afresh.
+
+In a catchment's folder, \verb{2_rating/handoff.yml} beside \code{site.yml} (\code{\link[=review_rating]{review_rating()}})
+gives \code{highest_gauged_m3s} when the file does not, and, when there is no rain comparison,
+the rating's band for the peak tolerance and the flow off the curve to leave out. With a
+rain comparison, those two come from its hand-off, which carries the rating's on.
 }
 \examples{
 settings <- read_site_settings(system.file("examples", "site.yml", package = "pdmS7"))

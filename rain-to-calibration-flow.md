@@ -1,7 +1,7 @@
 # From rain gauges to a calibrated PDM
 
 How the repositories, scripts, settings files and outputs fit together, as they stand at pdmS7
-0.72.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
+0.73.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
 
 ## 1. Who owns what
 
@@ -20,7 +20,11 @@ flowchart LR
   DBX["Databricks jobs<br/>(Input_Analysis_Pipeline)<br/>Bronze store, QC, weights"] --> IO
   H19[("H19 radar archive<br/>restricted")] --> CR
   IO --> CR["pdmS7<br/>compare_rain.R"]
-  RR["reach.rate<br/>check_flow_record()<br/>fit_rating()<br/>rating_uncertainty()"] --> CR
+  RR["reach.rate<br/>check_flow_record()<br/>fit_rating()<br/>rating_uncertainty()"] --> RV["pdmS7<br/>review_rating()"]
+  IO --> RV
+  RV --> RO[("My_River/2_rating/<br/>report, summary,<br/>handoff.yml")]
+  RO --> CR
+  RO --> CS
   CR --> OUT[("My_River/1_rain/<br/>report, summary,<br/>handoff.yml")]
   OUT --> CS["pdmS7<br/>calibrate_site.R"]
   CS --> PDM["calibrated PDM<br/>for pdmS7 or a<br/>hydrodynamic model"]
@@ -30,10 +34,25 @@ flowchart LR
 
 ## 2. The files a user touches
 
-Two YAML files drive the two scripts, and `1_rain/handoff.yml` carries the rain comparison's
-findings across. All three sit in one catchment folder, made by `new_catchment()`, and a
-`site.yml` beside `1_rain` with no rain of its own takes them. A `site.yml` elsewhere names the
-folder (`rain_comparison:`). `index.md` in the catchment folder says what has been run.
+Three YAML files drive the rating review, the rain comparison and the calibration.
+`2_rating/handoff.yml` carries the rating's findings to the other two, and
+`1_rain/handoff.yml` the rain comparison's to the calibration. All sit in one catchment folder,
+made by `new_catchment()`, and a `site.yml` beside `1_rain` with no rain of its own takes its
+rain from there. A `site.yml` elsewhere names the folder (`rain_comparison:`). `index.md` in the
+catchment folder says what has been run.
+
+```mermaid
+flowchart TB
+  T0["inst/examples/rating.yml<br/>(template)"] -- "new_catchment(), fill in" --> Y0["rating.yml"]
+  Y0 --> RRS["read_rating_settings()"]
+  RRS --> RV["review_rating()"]
+  D0[("data/<br/>flow at 15 minutes, stage,<br/>gaugings, ratings")] --> RV
+  RV --> RO[("2_rating/<br/>report, tables/, plots/,<br/>candidate_rating/, series/")]
+  RO --> RH["handoff.yml<br/>record check, gaugings by limb,<br/>highest gauged flow, band,<br/>mask, verdict, warnings"]
+  RH --> CR0["compare_rain(): the balance"]
+  RH --> SS0["read_site_settings():<br/>highest gauged flow; band and<br/>mask without a rain comparison"]
+```
+
 
 ```mermaid
 flowchart TB
@@ -146,7 +165,7 @@ flowchart TB
 | 0.70.0 | A practice catchment for the rain comparison, `new_rain_site()`, and the article "Comparing catchment rain" | Merged |
 | 0.71.0 | The article "Settings files" and the settings tour | Merged |
 | 0.72.0 | One folder a catchment: `new_catchment()`, `index.md`, `catchment_status()`, and `1_rain` in the module shape | Merged |
-| 0.73.0 | `2_rating`: `review_rating()` and `rating.yml` | *planned* |
+| 0.73.0 | `2_rating`: `review_rating()` and `rating.yml` | This release |
 | 0.74.0 | Calibration as functions; manual and automatic in one log | *planned* |
 | 0.75.0 | The batch's basins in the catchment layout | *planned* |
 | 0.76.0 | `7_postprocessing`: the AR error correction with reach.postproc | *planned* |

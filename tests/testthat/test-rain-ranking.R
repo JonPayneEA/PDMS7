@@ -114,8 +114,8 @@ test_that("the recommendation", {
 test_that("the hand-off's mask and band", {
   time <- as.POSIXct("2020-01-01", tz = "UTC") + 3600 * (0:9)
   floods <- data.frame(rain_start = c(1, 4, 7), flow_end = c(3, 6, 9))
-  check <- list(off_curve = data.frame(start = time[10], end = time[10]))
-  m <- .rain_handoff_mask("avg1", c(TRUE, FALSE, TRUE), floods, time, check)
+  off <- data.frame(from = time[10], to = time[10], reason = "flow off the applied rating")
+  m <- .rain_handoff_mask("avg1", c(TRUE, FALSE, TRUE), floods, time, off)
   expect_identical(m$from, time[c(1, 7, 10)])
   expect_identical(m$to, time[c(3, 9, 10)])
   expect_identical(m$reason, c("an event avg1 missed", "an event avg1 missed",

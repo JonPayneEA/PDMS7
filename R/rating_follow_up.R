@@ -39,8 +39,10 @@
 #' A candidate rating is evidence for the team who own the rating, not a replacement: a water
 #' balance alone should not change an operational rating.
 #'
-#' @param diagnosis The output of [balance_diagnosis()].
-#' @param record_check The output of `reach.rate::check_flow_record()`, or `NULL`.
+#' @param diagnosis The output of [balance_diagnosis()], or `NULL` to judge the rating on the
+#'   record and the gaugings alone, as [review_rating()] does: the balance row is left out.
+#' @param record_check The output of `reach.rate::check_flow_record()`, its summary as
+#'   [review_rating()] hands it on, or `NULL`.
 #' @param gaugings The gaugings against the rating in force, limb by limb: the `limbs` table of
 #'   `reach.rate::compare_gaugings_to_rating()`, or `NULL`.
 #' @param residual_pct,within_share A limb is off the rating when its gaugings' median residual
@@ -76,8 +78,8 @@
 rating_follow_up <- function(diagnosis, record_check = NULL, gaugings = NULL, residual_pct = 5,
                              within_share = 0.8, min_gaugings = 10, above_top_share = 0.05,
                              band = NULL, band_share = 0.1) {
-  .check(inherits(diagnosis, "pdm_balance_diagnosis"),
-         "diagnosis must be the output of balance_diagnosis()")
+  .check(is.null(diagnosis) || inherits(diagnosis, "pdm_balance_diagnosis"),
+         "diagnosis must be the output of balance_diagnosis(), or NULL")
   .check(is.null(gaugings) ||
            (is.data.frame(gaugings) &&
               all(c("n_gaugings", "median_residual_pct", "share_within_tol") %in% names(gaugings))),
@@ -88,8 +90,12 @@ rating_follow_up <- function(diagnosis, record_check = NULL, gaugings = NULL, re
               all(c("stage_m", "weight", "in_force_cms", "lower_cms", "upper_cms") %in%
                     names(band))),
          "band needs stage_m, weight, in_force_cms, lower_cms and upper_cms")
-  rec <- diagnosis$record
-  rating_verdict <- diagnosis$suspects$verdict[diagnosis$suspects$suspect == "rating"]
+  rec <- if (!is.null(diagnosis)) diagnosis$record else .diagnosis_record(record_check)
+  rating_verdict <- if (!is.null(diagnosis)) {
+    diagnosis$suspects$verdict[diagnosis$suspects$suspect == "rating"]
+  } else {
+    "not assessed"
+  }
   rows <- list()
   add <- function(check, status, finding, action) {
     rows[[length(rows) + 1L]] <<- data.frame(check = check, status = status, finding = finding,
@@ -97,7 +103,7 @@ rating_follow_up <- function(diagnosis, record_check = NULL, gaugings = NULL, re
   }
 
   # The diagnosis: does the balance point at the rating at all?
-  add("balance diagnosis",
+  if (!is.null(diagnosis)) add("balance diagnosis",
       if (rating_verdict %in% c("likely", "possible")) "note" else "fine",
       sprintf("the rating is %s as a cause of the balance's gap", rating_verdict),
       if (rating_verdict %in% c("likely", "possible")) {
@@ -192,15 +198,12 @@ rating_follow_up <- function(diagnosis, record_check = NULL, gaugings = NULL, re
 
   # The record: a rating not in the export, revisions, bankfull and weed.
   unknown <- FALSE
-  if (!is.null(record_check) && !is.null(record_check$periods$known_departing_share)) {
-    fit_share <- record_check$settings$known_fit_share
-    if (is.null(fit_share)) fit_share <- 0.05
-    p <- record_check$periods[record_check$periods$assessed %in% TRUE, , drop = FALSE]
-    bad <- !(p$known_departing_share <= fit_share)
-    unknown <- any(bad)
+  unknown_periods <- if (!is.null(record_check)) .unknown_periods(record_check)
+  if (isTRUE(is.finite(unknown_periods))) {
+    unknown <- unknown_periods > 0
     add("record against the known ratings", if (unknown) "ask" else "fine",
         if (unknown) {
-          sprintf("%d period(s) of the record fit no rating in the export", sum(bad))
+          sprintf("%d period(s) of the record fit no rating in the export", unknown_periods)
         } else {
           "every period of the record was made with a rating in the export"
         },
@@ -250,6 +253,8 @@ rating_follow_up <- function(diagnosis, record_check = NULL, gaugings = NULL, re
                 "no rating work needed" = if (rating_verdict %in% c("likely", "possible")) {
                   paste("The balance points at the rating, but nothing tested found it wrong;",
                         "give the gaugings and the ratings to test it.")
+                } else if (is.null(diagnosis)) {
+                  "Nothing tested found the rating wrong."
                 } else {
                   "Nothing points at the rating: look to the other suspects."
                 })

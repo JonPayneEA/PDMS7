@@ -7,7 +7,8 @@
 # Flode Module: standalone; target reach.forcing
 # Author:       pdmS7 contributors
 # Created:      2026-11-30
-# Modified:     2026-12-05 - the comparison writes the catchment's 1_rain, with handoff.yml and
+# Modified:     2026-12-05 - rating.yml and review_rating() in where next
+#               2026-12-05 - the comparison writes the catchment's 1_rain, with handoff.yml and
 #               index.md
 #               2026-11-30 - the calibration of one site and of a batch, commented throughout
 #               2026-11-30 - First version, beside the article "Settings files"
@@ -81,7 +82,8 @@ list.files(practice_dir, recursive = TRUE)   # rain.yml, and the CSV files in da
 # Open rain.yml and read it. Every key has a comment above it saying what it does.
 # Section 1 holds what every catchment needs: the area and time step, the boundary, the
 # files, the period compared and the gauges. Section 2 is optional: which averages to build,
-# the radar, a long-term average grid, the rating checks and the event settings.
+# the radar, a long-term average grid and the event settings. The rating's checks have their
+# own file, rating.yml, and module, review_rating().
 file.edit(rain_file)
 
 # ---- 2. Read it into R ------------------------------------------------------------------------
@@ -431,6 +433,8 @@ identical(decisions(site_scoring), decisions(basin_scoring))   # TRUE: scored al
 #   1. new_catchment("My_River"), fill in section 1 of rain.yml, compare_rain("My_River")
 #      and read 1_rain/report.html. By default the gauges come from the EA Hydrology API: the
 #      first run lists those near the catchment, with a map, and stops for you to choose.
+#      With 15-minute stage, gaugings or the ratings export, fill in rating.yml and run
+#      review_rating("My_River") first: the comparison's water balance reads 2_rating.
 #   2. Fill in section 1 of site.yml beside it; put the flow and evaporation in data/ and
 #      run calibrate_site.R twice, as above. With no rain: line, the rain comes from 1_rain.
 #   3. For many catchments, a folder a basin with forcing.csv, flow.csv and basin.yml, then
@@ -438,5 +442,6 @@ identical(decisions(site_scoring), decisions(basin_scoring))   # TRUE: scored al
 #
 # The templates, with the full comment on every key:
 file.edit(system.file("examples", "rain.yml", package = "pdmS7"))
+file.edit(system.file("examples", "rating.yml", package = "pdmS7"))
 file.edit(system.file("examples", "site.yml", package = "pdmS7"))
 file.edit(system.file("examples", "basin.yml", package = "pdmS7"))

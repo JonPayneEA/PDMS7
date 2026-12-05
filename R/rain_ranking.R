@@ -226,17 +226,14 @@
 # being high. The events that series missed, from the start of the rain to the end of the flow
 # (`missed` is TRUE for each common event the series missed; `floods` their rows; `time` the
 # grid), and the flow off the applied rating from the record check, if there is one.
-.rain_handoff_mask <- function(series, missed, floods, time, record_check = NULL) {
+.rain_handoff_mask <- function(series, missed, floods, time, off_curve = NULL) {
   rows <- which(missed)
   rbind(
     if (length(rows)) {
       data.frame(from = time[floods$rain_start[rows]], to = time[floods$flow_end[rows]],
                  reason = sprintf("an event %s missed", series))
     },
-    if (!is.null(record_check) && nrow(record_check$off_curve)) {
-      data.frame(from = record_check$off_curve$start, to = record_check$off_curve$end,
-                 reason = "flow off the applied rating")
-    })
+    if (!is.null(off_curve) && nrow(off_curve)) off_curve[, c("from", "to", "reason")])
 }
 
 # The hand-off's rating band, as shares of the flow, from the candidate rating's band curve
@@ -256,5 +253,5 @@
   if (nrow(band) > 50) band <- band[unique(round(seq(1, nrow(band), length.out = 50))), ]
   list(band = band,
        source = sprintf(paste("the candidate rating's 95%% band from the gaugings (%s),",
-                              "candidate_rating/candidate_band.csv"), band_label))
+                              "2_rating/candidate_rating/candidate_band.csv"), band_label))
 }
