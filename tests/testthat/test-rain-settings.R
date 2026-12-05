@@ -47,7 +47,7 @@ test_that("groups are for reading: a key may sit in any group or at the top leve
   expect_identical(c$area_km2, 52.3)
   # Everything left out takes its default.
   expect_identical(a$step_hours, 0.25)
-  expect_identical(a$candidate_rating, "auto")
+  expect_identical(a$missed_share, 0.25)
 })
 
 test_that("a misspelt or repeated key is refused, never ignored", {
@@ -96,14 +96,12 @@ test_that("every problem is reported at once, each with its advice", {
   err <- tryCatch(read_rain_settings(write_settings(
     "area_km2: -3", "step_hours: 0", "period_from: \"2024-10-01\"", "period_to: \"2015-10-01\"",
     "year_start_month: 13", "gauge_source: wiski", "rain_methods: [thiessen, krigin]",
-    "lta_correction: some", "candidate_rating: sometimes", "candidate_boot: 50",
-    "gauging_uncertainty: 0.7", "missed_share: 1.5")), error = conditionMessage)
+    "lta_correction: some", "missed_share: 1.5")), error = conditionMessage)
   for (part in c("area_km2 must be the catchment area", "step_hours must be",
                  "period_from must come before period_to", "year_start_month must be",
                  "gauge_source must be hydrology_api or files", "rain_methods holds krigin",
                  "lta_correction must be none, relative or absolute",
-                 "candidate_rating must be auto, always or never", "candidate_boot must be",
-                 "gauging_uncertainty must be", "missed_share must be")) {
+                 "missed_share must be")) {
     expect_match(err, part, fixed = TRUE)
   }
   expect_error(read_rain_settings(write_settings("period_from: 1st October")),
@@ -112,13 +110,13 @@ test_that("every problem is reported at once, each with its advice", {
 
 test_that("settings changed in R are checked again, and may hold data frames", {
   s <- read_rain_settings(template())
-  s$gaugings_file <- data.frame(stage_m = 1, discharge_cms = 2)
+  s$gauges <- data.frame(name = "gauge_A", file = "a.csv", x = 1, y = 2)
   s$gauge_ids <- c("254336TP", "SS92F014")
   again <- read_rain_settings(s)
-  expect_identical(again$gaugings_file, s$gaugings_file)
+  expect_identical(again$gauges, s$gauges)
   expect_identical(again$gauge_ids, s$gauge_ids)
-  s$candidate_rating <- "sometimes"
-  expect_error(read_rain_settings(s), "candidate_rating must be auto, always or never")
+  s$lta_correction <- "some"
+  expect_error(read_rain_settings(s), "lta_correction must be none, relative or absolute")
 })
 
 test_that("the print shows where the settings came from and what will run", {
@@ -137,7 +135,7 @@ test_that("the script reads rain.yml, or settings_file, and makes each setting a
   expect_output(run_settings_block(env), "Settings from .*rain.yml")
   expect_identical(env$rain_settings$area_km2, 52.3)
   expect_identical(env$rain_settings$gauge_ids, "254336TP")
-  expect_identical(env$rain_settings$candidate_boot, 500)
+  expect_identical(env$rain_settings$missed_share, 0.25)
   # settings_file names another file.
   env2 <- new.env(parent = globalenv())
   writeLines("area_km2: 10", "other.yml")

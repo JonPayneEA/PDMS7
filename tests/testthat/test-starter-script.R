@@ -376,12 +376,12 @@ test_that("the rain comparison says how sure its order is and what to calibrate 
   expect_true(any(grepl("rating_follow_up.csv", code, fixed = TRUE)))
   # The candidate rating: fitted in the script when the gaugings call for it, at the in-force
   # breakpoints, written up for review, and the balance worked out on its flow.
-  expect_identical(d$candidate_rating, "auto")
+  expect_identical(.rating_defaults()$candidate_rating, "auto")
   expect_true(any(grepl('breakpoint_origin = "existing_rating"', code, fixed = TRUE)))
   expect_true(any(grepl("reach.rate::rating_report(candidate,", code, fixed = TRUE)))
   expect_true(any(grepl("balance_with_candidate.csv", code, fixed = TRUE)))
   # Its bootstrap band: the flow bound in the diagnosis, and the refit test in the follow-up.
-  expect_identical(d$candidate_boot, 500)
+  expect_identical(.rating_defaults()$candidate_boot, 500)
   expect_true(any(grepl("rating_band = rating_band_share)", code, fixed = TRUE)))
   expect_true(any(grepl("band = band)", code, fixed = TRUE)))
   # The band from reach.rate's rating_uncertainty(): combined where the shared gauging error is

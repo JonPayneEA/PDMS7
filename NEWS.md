@@ -19,7 +19,12 @@
   and runs only its own module: `diagnose_site()` and `input_uncertainty()` stop, naming
   `calibrate_site()`, before it has run, and never recalibrate. Each records the hand-offs it
   read, so `index.md` marks it out of date when an earlier module is run again.
-- **The analysis is unchanged.** HARNESS
+- **The analysis is unchanged.** On the practice site, at efforts quick and standard, every
+  table, plot and the PDM for PCs file matches 0.73.0's byte for byte by name (43 files at
+  quick, 47 at standard). The calibration project holds the same entries with the same
+  results; what differs is only what records the run: the times, the pdmS7 version, the
+  reasoning (`calibrate_site(), settings site.yml`), the hash chain those feed, and the
+  seconds each search step took.
 - **`calibrate_site.R` calls the four functions.** It leaves four results in the session in
   place of some forty loose variables: `checks` (with `wb`, `events`, `recessions`),
   `calibration` (`model`, `result`, `review`), `diagnostics` (`series`, `checks`, `seasons`)
