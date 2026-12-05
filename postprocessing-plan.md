@@ -16,7 +16,8 @@ the module does; this plan settles what it leaves open.
   The EA 2024 default's coefficients describe a 15-minute model. pdmS7's own
   `ar_from_response_time()` says the default family is stable at hourly steps only for a
   principal decay of at least about 4.9 hours.
-- Most of the team's calibrations are hourly; IMFS runs at 15 minutes.
+- Most PDMs run at 15 minutes, as IMFS does; hourly runs, such as the CAMELS-GB trials, are
+  for testing.
 - pdmS7 does not list reach.rate in `DESCRIPTION`, so CI never installs it and the rating's
   end-to-end tests are skipped there.
 - `3_checks` writes the floods it found (`tables/events.csv`, with `use`); `4_calibration`
@@ -28,16 +29,14 @@ the module does; this plan settles what it leaves open.
    `Remotes: JonPayneEA/reach.postproc`, so CI installs it and runs the module's tests. The
    module stops, naming the install line, when it is missing. The alternative is reach.rate's
    way, undeclared, which leaves the module untested in CI.
-2. **The time step.** *Recommended:* the module works at the calibration's step, and converts
-   `assess()`'s criteria from hours, so a set is judged on the same decay times at any step
-   (60 hours at most, 2 hours at least). At a step other than 15 minutes:
-   - the EA 2024 default is shown for reference and never recommended, as its coefficients
-     mean a different decay at another step;
-   - a default-family set that is unstable at the step is dropped, with the reason;
-   - the hand-off records the step and warns that IMFS runs at 15 minutes, so the
-     coefficients must be worked out again at 15 minutes before they go live.
-
-   The alternative, refusing any step but 15 minutes, would shut out most calibrations.
+2. **The time step.** Most PDMs run at 15 minutes, as IMFS does, so 15 minutes is the normal
+   case: the EA 2024 default, the default family and `assess()`'s criteria apply as
+   reach.postproc sets them. *Recommended* for a calibration at another step, such as the
+   hourly CAMELS-GB trials: the module still runs, with `assess()`'s criteria converted from
+   hours (60 hours at most, 2 hours at least), the EA 2024 default shown for reference and
+   never recommended, a default-family set that is unstable at that step dropped with the
+   reason, and a warning in the hand-off that the coefficients are for testing only and must be
+   worked out again at 15 minutes before they go live.
 3. **The floods.** *Recommended:* the floods `3_checks` kept (`use` true). Those in the
    calibration window fit the AR; those in the validation window score it. The module reads
    `3_checks`' hand-off as well as `4_calibration`'s, so a change to either marks it out of
