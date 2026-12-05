@@ -39,7 +39,13 @@ again; and returns its results as a list.
 | `check_record()` | `3_checks` | 1 Data, 2 Water balance, 3 Events (238 to 533) | `1_rain`, `2_rating` if run | the forcing and flow lined up, the events, the warnings; whether the data are fit to calibrate |
 | `calibrate_site()` | `4_calibration` | 4 Calibrate (534 to 639) | `3_checks` | the project (the calibration log), the candidate, `review.csv`, the mask |
 | `diagnose_site()` | `5_diagnostics` | 5, 5b Floods and warnings, 5c Regional (640 to 1180) | `4_calibration` | nothing yet; `7_postprocessing` will read its floods |
-| `input_uncertainty()` | `6_uncertainty` | 6 Input uncertainty, comparisons and export (1181 to 1425) | `4_calibration`, `1_rain` | the `.inp` export, the bands |
+| `input_uncertainty()` | `6_uncertainty` | 6 Input uncertainty (1181 to 1389) | `4_calibration`, `1_rain` | the bands |
+
+Built so, with one change found in the building: the comparison with an earlier model and the
+PDM for PCs export (1390 to 1425) stay where the script wrote them. `calibrate_site()` writes
+the `.inp` into `4_calibration`, beside the model it exports; `diagnose_site()` writes the
+comparison into `5_diagnostics`. `input_uncertainty()` would otherwise write into another
+module's folder.
 
 Inside, the rain refactor's pattern: compute, write and report kept apart, internal helpers
 (`.calib_*`), and the 18 plots moved with their sections, each with its HOW TO READ note. The

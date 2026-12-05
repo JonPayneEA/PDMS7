@@ -64,7 +64,8 @@
 #' Makes the folder every module of a catchment works in: `data/` for the inputs, `rain.yml`
 #' for the rain comparison ([compare_rain()], the `1_rain` module), `rating.yml` for the
 #' rating's review ([review_rating()], `2_rating`) and `site.yml` for the calibration
-#' (`calibrate_site.R`), each from its template. Each module writes its own
+#' ([check_record()], [calibrate_site()], [diagnose_site()] and [input_uncertainty()],
+#' `3_checks` to `6_uncertainty`), each from its template. Each module writes its own
 #' numbered folder beside them when it runs, and [catchment_status()] writes `index.md`, which
 #' says what has been run and what is out of date. Existing files are never overwritten.
 #'
@@ -84,6 +85,7 @@
 #' new_catchment("My_River", practice = TRUE)
 #' review_rating("My_River")         # the rating, into My_River/2_rating
 #' compare_rain("My_River")          # the rain comparison, into My_River/1_rain
+#' check_record("My_River")          # the record checked, into My_River/3_checks
 #' catchment_status("My_River")      # what has been run
 #' ```
 #'
@@ -170,8 +172,8 @@ new_catchment <- function(folder, practice = FALSE) {
 #' A rerun upstream that changed nothing material still marks the later module, which errs on
 #' the safe side.
 #'
-#' [compare_rain()] calls it when it writes into a catchment's `1_rain`, so `index.md` is
-#' always current; call it to see the status, or after moving a folder.
+#' Each module calls it when it writes into a catchment's folder, so `index.md` is always
+#' current; call it to see the status, or after moving a folder.
 #'
 #' @param folder The catchment's folder.
 #' @param write Write `index.md` in the folder.

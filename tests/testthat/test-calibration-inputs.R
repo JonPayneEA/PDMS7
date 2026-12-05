@@ -137,7 +137,7 @@ test_that("both scripts know the hand-off", {
   cr <- rain_code()
   call <- 'write_calibration_inputs(file.path(output_folder, "handoff.yml"),'
   expect_true(any(grepl(call, cr, fixed = TRUE)))
-  cs <- readLines(system.file("scripts", "calibrate_site.R", package = "pdmS7"))
+  cs <- calib_code()
   expect_true(any(grepl("ci <- s$calibration_inputs", cs, fixed = TRUE)))
 })
 

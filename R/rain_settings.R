@@ -35,12 +35,6 @@
     radar_folder = NULL, radar_pattern = "^[0-9]{14}.*\\.nc$", radar_scan_only = FALSE,
     radar_processed_folder = NULL, radar_polygon_id = NULL,
     other_rain_files = NULL,
-    stage_file = NULL, flow_station_wiski = NULL, top_stage_m = NULL,
-    bankfull_stage_m = NULL, stage_uncertainty_m = 0.005, gaugings_file = NULL,
-    gauging_station_id = NULL, ratings_file = NULL, rating_station_id = NULL,
-    dry_hours = 48, dry_rain_mm = 0.5,
-    candidate_rating = "auto", candidate_boot = 500, gauging_uncertainty = NULL,
-    gauging_group = NULL,
     event_max_response_h = 150, event_independent = TRUE, missed_share = 0.25,
     missed_min_mm = 2)
 }
@@ -99,7 +93,8 @@ read_rain_settings <- function(x) {
   if (is.character(x) && length(x) == 1 && dir.exists(x)) x <- file.path(x, "rain.yml")
   .check(is.character(x) && length(x) == 1 && file.exists(x),
          "x must be the path to a settings file that exists, or a folder holding rain.yml")
-  flat <- .read_flat_yaml(x, names(.rain_defaults()), "rain.yml")
+  # The rating's keys are read too, so a rain.yml that still gives one is told where it goes.
+  flat <- .read_flat_yaml(x, c(names(.rain_defaults()), .rating_keys_in_rain), "rain.yml")
   path <- normalizePath(x)
   .check_rain_settings(flat, path, file.mtime(path), home = dirname(path))
 }
@@ -114,6 +109,13 @@ read_rain_settings <- function(x) {
   for (key in setdiff(names(defaults), names(s))) s[key] <- list(defaults[[key]])
   s <- s[c(names(defaults), setdiff(names(s), names(defaults)))]
   extra <- setdiff(names(s), names(defaults))
+  rating <- intersect(extra, .rating_keys_in_rain)
+  if (length(rating)) {
+    fail("The rating's settings belong in rating.yml, for review_rating(), since pdmS7 ",
+         "0.74.0: move ", paste(rating, collapse = ", "), " there, then run ",
+         "review_rating() before compare_rain().")
+  }
+  extra <- setdiff(extra, rating)
   if (length(extra)) fail("Settings the script does not know: ", paste(extra, collapse = ", "))
   empty <- function(v) is.null(v) || (is.list(v) && !length(v) && !is.data.frame(v))
 
@@ -264,32 +266,6 @@ read_rain_settings <- function(x) {
   one("radar_scan_only", "flag", advice = "true or false")
   one("radar_polygon_id", "text", nullable = TRUE, advice = "the polygon's ID in Hyrad, or null")
   named("other_rain_files", "text", "{radar: rain_h19.csv}")
-  for (key in c("stage_file", "flow_station_wiski", "gauging_station_id",
-                "rating_station_id", "gauging_group")) {
-    one(key, "text", nullable = TRUE, advice = "a name, or null")
-  }
-  # The gaugings and the ratings may be data frames, set in R after reading the file.
-  for (key in c("gaugings_file", "ratings_file")) {
-    if (!is.data.frame(s[[key]])) {
-      one(key, "text", nullable = TRUE,
-          advice = "a file name in data_folder, a data frame, or null")
-    }
-  }
-  for (key in c("top_stage_m", "bankfull_stage_m")) {
-    one(key, "number", nullable = TRUE, check = is.finite, advice = "a stage in m, or null")
-  }
-  one("stage_uncertainty_m", "number", check = function(x) is.finite(x) && x >= 0,
-      advice = "a stage error in m, 0 or more")
-  one("dry_hours", "number", check = positive, advice = "a number of hours above 0")
-  one("dry_rain_mm", "number", check = function(x) is.finite(x) && x >= 0,
-      advice = "a depth in mm, 0 or more")
-  one("candidate_rating", "text", check = function(x) x %in% c("auto", "always", "never"),
-      advice = "auto, always or never")
-  one("candidate_boot", "number", check = function(x) x == 0 || (x >= 100 && x == round(x)),
-      advice = "a whole number of draws, 100 or more, or 0 for no band")
-  one("gauging_uncertainty", "number", nullable = TRUE,
-      check = function(x) is.finite(x) && x > 0 && x <= 0.5,
-      advice = "a fraction above 0 and up to 0.5, such as 0.03, or null")
   one("event_max_response_h", "number", check = positive, advice = "a number of hours above 0")
   one("event_independent", "flag", advice = "true or false")
   one("missed_share", "number", check = function(x) is.finite(x) && x > 0 && x < 1,

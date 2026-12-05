@@ -71,7 +71,7 @@ flowchart TB
   CI --> SS["read_site_settings()"]
   Y2 --> SS
   SS --> CS["calibrate_site.R"]
-  CS --> R[("output/<br/>summary.md, review.csv,<br/>4_calibration/project<br/>(the calibration log)")]
+  CS --> R[("3_checks to 6_uncertainty<br/>reports, review.csv,<br/>4_calibration/project<br/>(the calibration log)")]
 ```
 
 ## 3. Inside one run of compare_rain.R

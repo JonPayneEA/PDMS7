@@ -292,7 +292,9 @@ read_site_settings <- function(x) {
         s$calibration[1], s$validation[2]))
     }
   }
-  s$output <- from(as.character(or(s$output, "output")), home)
+  # The modules go beside site.yml unless output: names a folder of their own.
+  s$output <- as.character(or(s$output, "."))
+  s$output <- if (s$output %in% c(".", "./")) home else from(s$output, home)
   s$stop_after_checks <- !identical(s$stop_after_checks, FALSE)
   s$effort <- as.character(or(s$effort, "standard"))
   if (!s$effort %in% c("quick", "standard", "thorough")) {

@@ -298,8 +298,14 @@ reference:
   contents:
   - calibrate_batch
 - title: Calibrating one site
-  desc: The settings for the starter script, inst/scripts/calibrate_site.R.
+  desc: >
+    The four calibration modules, and the settings they and the starter script,
+    inst/scripts/calibrate_site.R, read.
   contents:
+  - check_record
+  - calibrate_site
+  - diagnose_site
+  - input_uncertainty
   - new_site
   - read_site_settings
   - scoring_inputs

@@ -251,7 +251,7 @@ settings
 # The keys not in the file have their defaults, such as:
 settings$stop_after_checks    # TRUE: the first run checks the data and stops (section 9)
 settings$forecast_use         # "stage": how the forecasts are used, which sets the peaks' scoring
-settings$output               # where the results go: output/, beside site.yml
+settings$output               # where the modules go: beside site.yml, in the catchment
 
 # ---- 9. Problems: a misspelt key ---------------------------------------------------------------
 
@@ -290,15 +290,14 @@ settings <- read_site_settings(settings)
 # ---- 11. The first run: the checks only --------------------------------------------------------
 
 # calibrate_site.R is the starter script for one site. It uses the settings object in your
-# session. With stop_after_checks TRUE (the default) it reads and checks the data, works out
-# the water balance year by year and looks at each flood, writes summary.md, and stops: a
-# first look at the data before any calibration. Read the summary before going on.
-#
-# The stop is on purpose: in RStudio it returns you to the console, with a message saying
-# what to do next. Carry on with the next block.
+# session, and calls four functions, each writing a module beside 1_rain and 2_rating. With
+# stop_after_checks TRUE (the default) it runs only the first, check_record(): it reads and
+# checks the data, works out the water balance year by year and looks at each flood, writes
+# 3_checks, and stops, a first look at the data before any calibration. Read its report
+# before going on. check_record(settings) alone does the same.
 source(system.file("scripts", "calibrate_site.R", package = "pdmS7"))
 
-file.edit(file.path(settings$output, "summary.md"))
+file.edit(file.path(settings$output, "3_checks", "summary.md"))
 
 # ---- 12. The second run: calibrate ---------------------------------------------------------------
 
@@ -309,16 +308,19 @@ file.edit(file.path(settings$output, "summary.md"))
 settings$stop_after_checks <- FALSE
 source(system.file("scripts", "calibrate_site.R", package = "pdmS7"))
 
-# What it wrote, a numbered folder a step:
+# What it wrote, a module a step, each with report.html (every plot with a note on what good
+# looks like and what should worry you), summary.md and handoff.yml:
 list.files(settings$output)
-#   1_data, 2_water_balance, 3_events   the checks, as in the first run
-#   4_calibration                       the calibration project: the log of every run
-#   5_diagnostics                       hydrographs, residuals, floods and warnings
-#   6_input_uncertainty                 how errors in the rain and evaporation carry
-#   summary.md                          what each result means, and what to do next
-#   how_to_read_the_plots.md            for each plot: what good looks like, what worries
-#   review.csv                          every choice the run made, and what wants a look
-file.edit(file.path(settings$output, "summary.md"))
+#   3_checks        check_record(): the checks, as in the first run
+#   4_calibration   calibrate_site(): the calibration project, the log of every run, and
+#                   tables/review.csv, every choice the run made and what wants a look
+#   5_diagnostics   diagnose_site(): hydrographs, residuals, floods and warnings
+#   6_uncertainty   input_uncertainty(): how errors in the rain and evaporation carry
+#   index.md        what has been run, and what is out of date
+# The script leaves four results in the session: checks, calibration, diagnostics and
+# uncertainty. Each function can be run alone, such as diagnose_site(settings) after a change
+# to the thresholds, without calibrating again.
+file.edit(file.path(settings$output, "4_calibration", "summary.md"))
 
 # The review: every choice the run made for itself, with its reason and the setting that
 # changes it, and what a person should look at first. Here: the comparison's three warnings,

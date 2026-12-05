@@ -175,47 +175,9 @@
   spread_series <- unique(c(reference_rain, intersect(names_r, names(built))))
 
   # The rating: what the rating module found, read from 2_rating/handoff.yml beside this folder
-  # (review_rating()). For one release rain.yml may still give the rating's settings: then the
-  # rating module runs here, on this run's flow and with the reference rain for the dry steps,
-  # into 2_rating, and the balance reads its results as they stand.
+  # (review_rating()).
   rating_folder <- file.path(dirname(output_folder), "2_rating")
-  rating_core <- NULL
-  if (!is.null(stage_file) || !is.null(flow_station_wiski) || !is.null(gaugings_file) ||
-        !is.null(ratings_file)) {
-    message("rain.yml gives the rating's settings. They belong in rating.yml now, for ",
-            "review_rating(); rain.yml takes them until pdmS7 0.74.0. This run reviews the ",
-            "rating into ", rating_folder, ".")
-    given <- mget(.rating_keys_in_rain, envir = environment())
-    rating_settings <- .check_rating_settings(
-      c(list(data_folder = data_folder, output_folder = rating_folder, flow_file = flow_file,
-             step_hours = step_hours, period_from = period_from, period_to = period_to),
-        given[!vapply(given, is.null, logical(1))]),
-      file = NULL, mtime = NULL, home = NULL)
-    dir.create(rating_folder, showWarnings = FALSE)
-    say("The rating, into %s", rating_folder)
-    rating_core <- .rating_core(rating_settings, grid$time, flow, rains[[reference_rain]], say,
-                                report)
-    .rating_finish(rating_core, rating_settings, grid$time, report, say)
-  }
   rating <- .rating_read_handoff(rating_folder, grid$time, step_hours)
-  if (!is.null(rating_core)) {
-    # Run here: the results as they stand, not as read back from the files.
-    rating$record <- if (!is.null(rating_core$record_check)) {
-      .diagnosis_record(rating_core$record_check)
-    }
-    rating$limbs <- rating_core$gaugings_vs_rating
-    rating$band <- rating_core$band
-    rating$band_share <- rating_core$rating_band_share
-    rating$candidate_flow <- rating_core$candidate_flow
-    rating$stage <- rating_core$stage
-    off <- if (!is.null(rating_core$record_check)) rating_core$record_check$off_curve
-    rating$mask <- if (!is.null(off) && nrow(off)) {
-      data.frame(from = off$start, to = off$end, reason = "flow off the applied rating")
-    }
-    from_band <- .rain_handoff_band(rating_core$band_curve, rating_core$band_label)
-    rating$rating_band <- from_band$band
-    rating$rating_band_source <- from_band$source
-  }
   record_check <- rating$record
   gaugings_vs_rating <- rating$limbs
   rating_band_share <- rating$band_share

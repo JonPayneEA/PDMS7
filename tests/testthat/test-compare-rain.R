@@ -195,21 +195,16 @@ test_that("the rain module reads the rating module's hand-off", {
   expect_identical(status$status[1], "out of date: 2_rating run again since")
 })
 
-# Guards: rain.yml's rating settings, kept for one release, review the rating into 2_rating
-test_that("rain.yml's rating settings review the rating into 2_rating, with a message", {
+# Regression: rain.yml took the rating's settings until 0.74.0 and reviewed the rating itself;
+# since then it refuses them, naming rating.yml, so the rating has one home.
+test_that("rain.yml's rating settings are refused, naming rating.yml", {
   site <- twin_gauge_site()
   s <- site$settings
   s$stage_file <- "stage.csv"
   s$candidate_boot <- 0
-  expect_message(utils::capture.output(x <- suppressWarnings(compare_rain(s, report = FALSE))),
-                 "belong in rating.yml")
-  h <- yaml::read_yaml(file.path(site$folder, "2_rating", "handoff.yml"))
-  # Hourly data: the record check needs 15 minutes, so it is skipped and said so, and with it
-  # the gaugings, as in 0.72.0.
-  expect_match(h$record_skipped, "it needs 15-minute data")
-  expect_identical(h$follow_up$verdict, "no rating work needed")
-  expect_false(h$candidate$fitted)
-  expect_identical(names(yaml::read_yaml(file.path(x$folder, "handoff.yml"))$module$read),
-                   "2_rating")
-  expect_identical(catchment_status(site$folder, write = FALSE)$status[1:2], c("ok", "ok"))
+  err <- tryCatch(read_rain_settings(s), error = conditionMessage)
+  expect_match(err, "belong in rating.yml")
+  expect_match(err, "stage_file, candidate_boot")
+  expect_error(compare_rain(s, report = FALSE), "belong in rating.yml")
+  expect_false(dir.exists(file.path(site$folder, "2_rating")))
 })

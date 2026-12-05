@@ -38,7 +38,7 @@
 #'   `finding` and `setting` (what to change to override it), reviews first.
 #' @examples
 #' \dontrun{
-#' review_calibration("My_River/output/4_calibration/project")
+#' review_calibration("My_River/4_calibration/project")
 #' }
 #' @seealso [review_batch()], [fc_range()], [register_data()]
 #' @export
