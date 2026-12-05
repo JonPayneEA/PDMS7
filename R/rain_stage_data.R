@@ -74,7 +74,7 @@
 
   # One request at a time, with a pause between them, as the EA asks of Hydrology API users.
   downloads <- NULL
-  nearby_file <- file.path(output_folder, "nearby_gauges.csv")
+  nearby_file <- .rain_out(output_folder, "nearby_gauges.csv")
 
   # A gauge's name in the tables and plots: its station name, made short and safe (lower case,
   # underscores, never starting with a digit, and never the same as another's).
@@ -130,7 +130,7 @@
       data.table::fwrite(nearby, nearby_file)
 
       # HOW TO READ nearby_gauges.png: inst/notes/rain_comparison_plots.R
-      grDevices::png(file.path(output_folder, "nearby_gauges.png"),
+      grDevices::png(.rain_out(output_folder, "nearby_gauges.png"),
                      width = 1400,
                      height = 1400,
                      res = 150)
@@ -185,7 +185,8 @@
       # The search ends the run: compare_rain() returns the list, for the gauges to be chosen.
       return(structure(list(
         nearby = nearby, file = nearby_file, gauge_ids = near,
-        message = sprintf(paste0("\n%d gauges listed in %s, with a map in nearby_gauges.png. ",
+        message = sprintf(paste0("\n%d gauges listed in %s, with a map in ",
+                                 "plots/nearby_gauges.png. ",
                                  "Choose the ones to use and put their WISKI IDs in gauge_ids, ",
                                  "then run again. Those inside or within 5 km:\n",
                                  "  gauge_ids <- c(%s)"),
@@ -220,7 +221,7 @@
     record_file <- here("gauge_downloads_record.csv")
     # The previous run's download table, so a gauge already downloaded keeps its counts of
     # readings and quality flags.
-    earlier_file <- file.path(output_folder, "gauge_downloads.csv")
+    earlier_file <- .rain_out(output_folder, "gauge_downloads.csv")
     earlier <- if (file.exists(earlier_file)) {
       data.table::fread(earlier_file, colClasses = "character")
     } else {
@@ -238,7 +239,7 @@
         reach.io::fetch_readings(measure, from, to)
       },
       say = say)
-    data.table::fwrite(downloads, file.path(output_folder, "gauge_downloads.csv"))
+    data.table::fwrite(downloads, .rain_out(output_folder, "gauge_downloads.csv"))
   } else if (!identical(gauge_source, "files")) {
     stop("gauge_source must be \"hydrology_api\" or \"files\".", call. = FALSE)
   }
@@ -317,7 +318,7 @@
     # median factor, so the network keeps its level. Absolute: as is.
     corrections <- .rain_lta_corrections(raw, gauge_names, lta_gauges, correction_from,
                                                  correction_to, lta_correction)
-    data.table::fwrite(corrections, file.path(output_folder, "lta_corrections.csv"))
+    data.table::fwrite(corrections, .rain_out(output_folder, "lta_corrections.csv"))
     say("Gauges corrected to the long-term average (%s): %s",
         lta_correction,
         paste(sprintf("%s x %.3f", corrections$gauge, corrections$factor), collapse = ", "))
@@ -524,12 +525,13 @@
     # The layouts, from a file a month, bisecting to each change.
     radar_layouts <- h19_layouts(radar_files)
     print(radar_layouts)
-    data.table::fwrite(radar_layouts$layouts, file.path(output_folder, "radar_layouts.csv"))
+    data.table::fwrite(radar_layouts$layouts, .rain_out(output_folder, "radar_layouts.csv"))
     if (radar_scan_only) {
       # The scan ends the run: compare_rain() returns the layouts.
       return(structure(list(
         layouts = radar_layouts,
-        message = "radar_scan_only is TRUE: layouts written to radar_layouts.csv; stopping here."),
+        message = paste("radar_scan_only is TRUE: layouts written to tables/radar_layouts.csv;",
+                        "stopping here.")),
         class = "pdm_radar_layouts"))
     }
     bad <- radar_layouts$layouts[nzchar(radar_layouts$layouts$problems), ]
@@ -541,7 +543,7 @@
                          bad$last_day,
                          bad$problems),
                  collapse = "; "),
-           ". See radar_layouts.csv.",
+           ". See tables/radar_layouts.csv.",
            call. = FALSE)
     }
 
@@ -571,9 +573,9 @@
     # catchment average and the radar over each gauge; radar_cells.rds holds the radar in every
     # catchment cell and in each gauge's cell, which is all the conditional merge needs. A later
     # run with the same files and gauges reads none of the files again.
-    cache <- file.path(output_folder, "radar_extract.csv")
-    cache_files <- file.path(output_folder, "radar_extract_files.txt")
-    cells_file <- file.path(output_folder, "radar_cells.rds")
+    cache <- .rain_out(output_folder, "radar_extract.csv")
+    cache_files <- .rain_out(output_folder, "radar_extract_files.txt")
+    cells_file <- .rain_out(output_folder, "radar_cells.rds")
     cached <- file.exists(cache) && file.exists(cache_files) &&
       identical(sort(readLines(cache_files)), sort(radar_files)) &&
       identical(setdiff(names(data.table::fread(cache, nrows = 0)), c("time", "h19", "h19_multiquadric")),
@@ -601,7 +603,7 @@
       # Files the reader could not use: their steps are missing, and they are listed.
       skipped <- h$skipped()
       if (nrow(skipped)) {
-        data.table::fwrite(skipped, file.path(output_folder, "radar_skipped_files.csv"))
+        data.table::fwrite(skipped, .rain_out(output_folder, "radar_skipped_files.csv"))
         say("  %d radar files could not be read and were skipped (their steps are missing): see",
             nrow(skipped))
         say("  radar_skipped_files.csv")
@@ -620,8 +622,8 @@
     # correction to it), their places and the multiquadric's c, so it is kept with a key made
     # of those, and worked out again from the cells, without reading the files, when they change.
     if (conditional) {
-      merge_file <- file.path(output_folder, "radar_merge.csv")
-      merge_key_file <- file.path(output_folder, "radar_merge_key.txt")
+      merge_file <- .rain_out(output_folder, "radar_merge.csv")
+      merge_key_file <- .rain_out(output_folder, "radar_merge_key.txt")
       merge_key <- .rain_merge_key(gauge_names, gauges, G,
                                            format(multiquadric_c, digits = 12), grid$time,
                                            readLines(cache_files))
@@ -649,8 +651,8 @@
     # of gauges reporting, and the rest at every step. Kept like the conditional merge, with a key
     # of the gauges' rain, their places and the variogram.
     if (want_ked) {
-      ked_file <- file.path(output_folder, "radar_ked.csv")
-      ked_key_file <- file.path(output_folder, "radar_ked_key.txt")
+      ked_file <- .rain_out(output_folder, "radar_ked.csv")
+      ked_key_file <- .rain_out(output_folder, "radar_ked_key.txt")
       ked_key <- .rain_merge_key(
         gauge_names, gauges, G,
         format(unlist(rain_variogram[c("nugget", "partial_sill", "range")]), digits = 12),
@@ -701,7 +703,7 @@
     say("H19 with a daily mean-field bias correction")
     bias <- .rain_bias_corrected(h19_series, G, radar_at_gauges, grid$time)
     radar_bias <- bias$table
-    data.table::fwrite(radar_bias, file.path(output_folder, "radar_bias_factors.csv"))
+    data.table::fwrite(radar_bias, .rain_out(output_folder, "radar_bias_factors.csv"))
     built$h19_bias <- bias$series
   }
 
@@ -728,7 +730,7 @@
       }
       season_factors$period_from <- format(min(grid$time), "%Y-%m-%d")
       season_factors$period_to <- format(max(grid$time), "%Y-%m-%d")
-      data.table::fwrite(season_factors, file.path(output_folder, "radar_season_factors.csv"))
+      data.table::fwrite(season_factors, .rain_out(output_folder, "radar_season_factors.csv"))
       month_of <- as.integer(format(grid$time, "%m", tz = "UTC"))
       built$h19_season <- h19_series * season_factors$factor[month_of]
       # The factors on years they were not fitted to: alternate water years, each half's
@@ -736,8 +738,8 @@
       factor_test <- test_season_factors(factor_pairs, water_year_start = 10)
       if (!is.null(factor_test$scores)) {
         data.table::fwrite(cbind(factor_test$scores, verdict = factor_test$verdict),
-               file.path(output_folder, "radar_season_factors_test.csv"))
-        data.table::fwrite(factor_test$months, file.path(output_folder, "radar_season_factors_by_fold.csv"))
+               .rain_out(output_folder, "radar_season_factors_test.csv"))
+        data.table::fwrite(factor_test$months, .rain_out(output_folder, "radar_season_factors_by_fold.csv"))
       }
       say("  out of sample: %s", factor_test$verdict)
     }
@@ -788,11 +790,11 @@
   }
 
   # Write the averages out, ready for calibrate_site.R.
-  dir.create(file.path(output_folder, "catchment_rain"), showWarnings = FALSE)
+  dir.create(file.path(output_folder, "series"), showWarnings = FALSE)
   for (n in names(built)) {
     data.table::fwrite(data.table(time = format(grid$time, "%Y-%m-%d %H:%M:%S", tz = "UTC"),
                       value = round(built[[n]], 4)),
-           file.path(output_folder, "catchment_rain", paste0(n, ".csv")))
+           file.path(output_folder, "series", paste0(n, ".csv")))
   }
 
   mget(intersect(.rain_stage_outputs$data, ls()), envir = environment())

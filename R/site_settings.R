@@ -68,10 +68,12 @@
 #' Relative paths are taken from the folder the settings file is in; data files from the
 #' `data: folder` under it. Every problem found is reported at once, not one at a time.
 #'
-#' With `rain_comparison:` naming the output folder of `compare_rain.R`, the rain comes from
-#' its `calibration_inputs.yml`: the series it recommends, the first to calibrate on, and its
-#' rain error unless `rain_error` is given. Give the rain that way or in `data: rain`, not both.
-#' Settings read again in R take their rain from the comparison afresh.
+#' With `rain_comparison:` naming the output folder of [compare_rain()], the rain comes from
+#' its `handoff.yml`: the series it recommends, the first to calibrate on, and its rain error
+#' unless `rain_error` is given. Give the rain that way or in `data: rain`, not both. In a
+#' catchment's folder (see [new_catchment()]), a `site.yml` that gives neither takes the rain
+#' from `1_rain` beside it, once the comparison has run there. Settings read again in R take
+#' their rain from the comparison afresh.
 #'
 #' @param x The path to a settings file, or settings already read (checked again, so changes
 #'   made in R are checked too).
@@ -179,6 +181,13 @@ read_site_settings <- function(x) {
   # The rain comparison's hand-off: its recommended series become the rain, the first to
   # calibrate on, and its rain error the one to start from unless rain_error is given.
   inputs <- NULL
+  # In a catchment's folder, with no rain given either way, the rain comes from 1_rain beside
+  # site.yml once compare_rain() has written its hand-off there.
+  beside <- file.path(home, "1_rain")
+  if (is.null(s$rain_comparison) && !length(s$rain) &&
+      any(file.exists(file.path(beside, c("handoff.yml", "calibration_inputs.yml"))))) {
+    s$rain_comparison <- beside
+  }
   if (!is.null(s$rain_comparison)) {
     s$rain_comparison <- from(as.character(s$rain_comparison), home)
     inputs <- tryCatch(read_calibration_inputs(s$rain_comparison), error = function(e) {

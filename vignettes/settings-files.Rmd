@@ -18,8 +18,8 @@ can be run again. There are three:
 
 | File | Drives | Read by | Made by |
 |---|---|---|---|
-| `rain.yml` | the rain comparison: which catchment rain to calibrate on | [read_rain_settings()] | [new_rain_site()] |
-| `site.yml` | one site's calibration, from RStudio | [read_site_settings()] | [new_site()] |
+| `rain.yml` | the rain comparison: which catchment rain to calibrate on | [read_rain_settings()] | [new_catchment()] or [new_rain_site()] |
+| `site.yml` | one site's calibration, from RStudio | [read_site_settings()] | [new_catchment()] or [new_site()] |
 | `basin.yml` | one basin's calibration in a batch | [calibrate_batch()], basin by basin | a copy of the template, or [camels_batch_folders()] |
 
 Each has a template in the package, with a comment on every key:
@@ -42,9 +42,11 @@ It takes about three minutes.
 
 `rain.yml` and `site.yml` work the same way:
 
-1. **Make the folder.** `new_rain_site("My River")` or `new_site("My River")` writes the
-   settings file and a `data` folder. Each takes `practice = TRUE` for made-up data that is
-   ready to run.
+1. **Make the folder.** `new_catchment("My_River")` writes both settings files and a `data`
+   folder: one folder for the catchment, in which each module writes a numbered folder of its
+   own (`1_rain` for the rain comparison) and `index.md` says what has been run.
+   `new_rain_site()` and `new_site()` write one settings file each. All take
+   `practice = TRUE` for made-up data that is ready to run.
 2. **Fill in section 1.** Each template opens with the few keys every catchment needs. The rest
    have defaults; leave them until a first result says otherwise.
 3. **Read the file into R.** The reader checks every key and fills in each default. It makes
@@ -110,18 +112,20 @@ the file or the list, not both.
 
 ## From rain to calibration
 
-The comparison writes its decision to `calibration_inputs.yml` in its output folder:
+The comparison writes its decision to `handoff.yml` in its output folder, `1_rain` by default:
 
 ```{r compare, results = "hide", message = FALSE}
 x <- compare_rain(rain, report = FALSE)
 ```
 
 ```{r handoff}
-writeLines(readLines(file.path(x$folder, "calibration_inputs.yml")))
+writeLines(readLines(file.path(x$folder, "handoff.yml")))
 ```
 
 Never edit this file. Change `rain.yml` and run the comparison again, so the decision and its
-evidence stay together. A site's `site.yml` names the folder, not the series:
+evidence stay together. A site's `site.yml` names the folder, not the series. In a catchment's
+folder it need not even do that: with no `rain:` line and no `rain_comparison:`, the rain comes
+from `1_rain` beside it. Here the folder is named, to show the key:
 
 ```{r site-file}
 writeLines(c(
@@ -135,7 +139,7 @@ writeLines(c(
   "  pet: pet.csv",
   "calibration: [\"2010-10-01\", \"2011-12-31 23:00\"]",
   "validation: [\"2012-01-01\", \"2012-09-28 23:00\"]",
-  "rain_comparison: rain_comparison",
+  "rain_comparison: 1_rain",
   "choices: auto"), file.path(folder, "site.yml"))
 site <- read_site_settings(file.path(folder, "site.yml"))
 site
@@ -217,7 +221,7 @@ decisions <- function(z) {
 decisions(from_site)
 
 basin <- list(choices = "auto",
-              calibration_inputs = read_calibration_inputs(file.path(folder, "rain_comparison")))
+              calibration_inputs = read_calibration_inputs(file.path(folder, "1_rain")))
 from_basin <- scoring_inputs(basin, flow$time, site$calibration)
 identical(decisions(from_site), decisions(from_basin))
 ```

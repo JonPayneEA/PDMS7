@@ -251,7 +251,7 @@ test_that("the rain comparison's summary is the report's marked blocks, never wr
   expect_true(any(grepl("alert <- function(text, ok) in_summary(report_alert(text, ok))", code,
                         fixed = TRUE)))
   # The settings as used, and what goes to calibration, are in the report.
-  expect_true(any(grepl("rain_settings_used.yml", code, fixed = TRUE)))
+  expect_true(any(grepl("settings_used.yml", code, fixed = TRUE)))
   expect_true(any(grepl('report_heading("Passed to calibration")', code, fixed = TRUE)))
 })
 

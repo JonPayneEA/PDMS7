@@ -29,7 +29,7 @@ radar](rainfall.html). Here the subject is the comparison: what it checks, and w
 
 ## A practice catchment
 
-`new_rain_site(practice = TRUE)` writes a made-up catchment that is ready to run. It is a 60
+`new_catchment(practice = TRUE)` writes a made-up catchment that is ready to run. It is a 60
 km^2^ square, with two years of hourly rain, evaporation and flow. Four rain gauges each catch
 the rain with their own error: three inside the catchment, and West Moor 2 km outside.
 
@@ -41,24 +41,43 @@ Two gauges carry faults, on purpose:
 
 ```{r site}
 folder <- file.path(tempdir(), "practice_rain")
-settings_file <- new_rain_site(folder, practice = TRUE)
+new_catchment(folder, practice = TRUE)
 list.files(file.path(folder, "data"))
 ```
 
 The settings, `rain.yml`, are the template's with the practice filled in: the gauges as files
 with their positions, the boundary, and four averages to build (Thiessen, equal,
-inverse-distance and the multiquadric). For a real catchment, `new_rain_site()` without
+inverse-distance and the multiquadric). For a real catchment, `new_catchment()` without
 `practice` makes the same folder empty, with a note on what to put where.
 
 ## Running the comparison
 
 ```{r run, results = "hide", message = FALSE, warning = FALSE}
-x <- compare_rain(settings_file)
+x <- compare_rain(folder)
 ```
 
-`compare_rain()` writes everything to the output folder: the tables, the averages in
-`catchment_rain/`, the plots, `report.html` and `summary.md`. It also returns the results.
-Printed, they give the recommendation and what calibration should know:
+`compare_rain()` takes the catchment's folder, or its `rain.yml`, and writes the catchment's
+rain module, `1_rain`:
+
+- `report.html` (and `report.md`, the same as text) and `summary.md`, its short form: the
+  findings, the plots with how to read each, the tables;
+- `handoff.yml`: what calibration takes from the comparison, and all it takes;
+- `settings_used.yml`: the settings as run, every default filled in;
+- `tables/`, `plots/` and `series/`, the averages built, ready for calibration;
+- `cache/`: the downloads and radar extracts, kept so a second run is quick.
+
+```{r layout}
+list.files(file.path(folder, "1_rain"))
+```
+
+It writes the catchment's `index.md` too, which says what has been run and what is out of date:
+
+```{r status}
+catchment_status(folder)
+```
+
+It also returns the results. Printed, they give the recommendation and what calibration should
+know:
 
 ```{r print}
 x
@@ -142,7 +161,7 @@ x$clocks[, c("gauge", "verdict", "summer_lag_h", "winter_lag_h")]
 ```
 
 A clock three hours late all year is a logger set wrong. One late only in summer is a logger
-keeping British Summer Time. The finding goes to `calibration_inputs.yml` as a warning, and the
+keeping British Summer Time. The finding goes to `handoff.yml` as a warning, and the
 fix belongs upstream, in the data, before calibration.
 
 ## What each gauge adds
@@ -175,8 +194,8 @@ Up to three averages are recommended, in order, each not a near-copy of one abov
 range of places each took when the events were drawn again 200 times. Single gauges are never
 recommended: a gauge that ranks well is better used to check an average. The list, the rain
 error to start from, the warnings, and the periods calibration should leave out are written to
-`calibration_inputs.yml`. A site's `site.yml` names that folder (`rain_comparison:`), and
-`calibrate_site.R` takes its rain from there:
+`handoff.yml`. The catchment's `site.yml`, beside `1_rain`, takes its rain from there when it
+gives none of its own; a `site.yml` elsewhere names the folder (`rain_comparison:`):
 
 ```{r handoff}
 names(read_calibration_inputs(x$folder)$rain)
@@ -184,11 +203,11 @@ names(read_calibration_inputs(x$folder)$rain)
 
 ## For a real catchment
 
-1. `new_rain_site("My River")` makes the folder.
+1. `new_catchment("My_River")` makes the folder.
 2. Put the flow, the evaporation and the boundary in `data/`, and fill in section 1 of
    `rain.yml`. By default the gauges come from the EA Hydrology API: the first run lists those
    near the catchment, with a map, and stops for you to choose.
-3. `compare_rain("My River/rain.yml")`, then read `report.html`. Every plot there has a note
+3. `compare_rain("My_River")`, then read `1_rain/report.html`. Every plot there has a note
    on what good looks like and what should worry you.
 
 `compare_rain(report = FALSE)` skips the plots and the report, for a batch or a quick look.

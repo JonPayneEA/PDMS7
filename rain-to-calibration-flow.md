@@ -1,7 +1,7 @@
 # From rain gauges to a calibrated PDM
 
 How the repositories, scripts, settings files and outputs fit together, as they stand at pdmS7
-0.70.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
+0.72.0. In the diagrams, dashed links and boxes marked *planned* are the agreed next steps.
 
 ## 1. Who owns what
 
@@ -21,7 +21,7 @@ flowchart LR
   H19[("H19 radar archive<br/>restricted")] --> CR
   IO --> CR["pdmS7<br/>compare_rain.R"]
   RR["reach.rate<br/>check_flow_record()<br/>fit_rating()<br/>rating_uncertainty()"] --> CR
-  CR --> OUT[("rain_comparison/<br/>report, summary,<br/>calibration_inputs.yml")]
+  CR --> OUT[("My_River/1_rain/<br/>report, summary,<br/>handoff.yml")]
   OUT --> CS["pdmS7<br/>calibrate_site.R"]
   CS --> PDM["calibrated PDM<br/>for pdmS7 or a<br/>hydrodynamic model"]
   COPY["jobs/single_site/<br/>byte-identical copies<br/>of the scripts and YAML"] -.-> CR
@@ -30,23 +30,25 @@ flowchart LR
 
 ## 2. The files a user touches
 
-Two YAML files drive the two scripts, and `calibration_inputs.yml` carries the rain
-comparison's findings across. To use them, name the comparison's folder in `site.yml`
-(`rain_comparison:`).
+Two YAML files drive the two scripts, and `1_rain/handoff.yml` carries the rain comparison's
+findings across. All three sit in one catchment folder, made by `new_catchment()`, and a
+`site.yml` beside `1_rain` with no rain of its own takes them. A `site.yml` elsewhere names the
+folder (`rain_comparison:`). `index.md` in the catchment folder says what has been run.
 
 ```mermaid
 flowchart TB
-  T1["inst/examples/rain.yml<br/>(template)"] -- "copy, fill in" --> Y1["rain.yml<br/>beside the data"]
+  T1["inst/examples/rain.yml<br/>(template)"] -- "new_catchment(), fill in" --> Y1["rain.yml<br/>beside the data"]
   Y1 --> RS["read_rain_settings()"]
   RS --> CR["compare_rain.R"]
   D[("data/<br/>flow, pet, boundary,<br/>gauges, stage,<br/>gaugings, ratings")] --> CR
-  CR --> O[("rain_comparison/")]
+  CR --> O[("1_rain/")]
+  CR --> IX["index.md<br/>what has run, and when"]
   O --> O1["report.html, report.md<br/>summary.md: the report's<br/>marked blocks"]
-  O --> O2["catchment_rain/*.csv"]
-  O --> O4["radar_season_factors.csv<br/>(for FEWS), with its<br/>out-of-sample test"]
-  O --> O6["rain_settings_used.yml<br/>clock_check.csv"]
-  O --> CI["calibration_inputs.yml<br/>rain series in order, rain error,<br/>warnings, mask periods,<br/>rating band, rainfall factor"]
-  T2["inst/examples/site.yml<br/>(template)"] -- "copy, fill in" --> Y2["site.yml<br/>rain_comparison, forecast_use,<br/>peak_tolerance, mask_*,<br/>rainfall_factor, choices"]
+  O --> O2["series/*.csv"]
+  O --> O4["tables/: radar_season_factors.csv<br/>(for FEWS), clock_check.csv<br/>and the rest"]
+  O --> O6["settings_used.yml<br/>plots/, cache/"]
+  O --> CI["handoff.yml<br/>rain series in order, rain error,<br/>warnings, mask periods,<br/>rating band, rainfall factor"]
+  T2["inst/examples/site.yml<br/>(template)"] -- "new_catchment(), fill in" --> Y2["site.yml<br/>rain_comparison, forecast_use,<br/>peak_tolerance, mask_*,<br/>rainfall_factor, choices"]
   CI --> SS["read_site_settings()"]
   Y2 --> SS
   SS --> CS["calibrate_site.R"]
@@ -141,4 +143,9 @@ flowchart TB
 | 0.67.0 | The rain comparison's analysis as functions in the package (refactor, step 1 of 3) | Merged |
 | 0.68.0 | The rain comparison's data in as functions: gauges, files, averages, radar and rating (refactor, step 2 of 3) | Merged |
 | 0.69.0 | `compare_rain(settings)`: the comparison in one call, the script a wrapper (refactor, step 3 of 3) | Merged |
-| 0.70.0 | A practice catchment for the rain comparison, `new_rain_site()`, and the article "Comparing catchment rain" | Built |
+| 0.70.0 | A practice catchment for the rain comparison, `new_rain_site()`, and the article "Comparing catchment rain" | Merged |
+| 0.71.0 | The article "Settings files" and the settings tour | Merged |
+| 0.72.0 | One folder a catchment: `new_catchment()`, `index.md`, `catchment_status()`, and `1_rain` in the module shape | Built |
+| 0.73.0 | `2_rating`: `review_rating()` and `rating.yml` | *planned* |
+| 0.74.0 | Calibration as functions; manual and automatic in one log | *planned* |
+| 0.75.0 | The batch's basins in the catchment layout | *planned* |

@@ -1,0 +1,211 @@
+# One folder for a catchment: design
+
+Status: agreed 2026-12-05, with the four recommendations taken: one settings file per module,
+numbered folders, `site.yml` keeps its name, and the layout first. 0.72.0 builds the layout.
+
+## Why
+
+The tools work, but what they leave behind is hard to follow. A first run on the practice
+catchment writes 157 files in five places:
+
+- `rain_comparison/`: 34 files, flat, with the tables, plots, report and hand-off side by side;
+- `output/`: six numbered folders, plus `summary.md` and `review.csv` at the top;
+- `output/4_calibration/project/`: the calibration log, a further 54 files;
+- `basins/` and `batch/` for the batch.
+
+Four problems follow.
+
+- **No front door.** Nothing says what was run, when, in what order, or where to start reading.
+  The rain comparison has `report.html`; the calibration has `summary.md` and a report inside
+  the project. Each is a separate document.
+- **Not modular.** The rating checks run inside the rain comparison, under "where the balance
+  fails", and only when the balance fails. The data checks run only as the first half of
+  `calibrate_site.R`. Someone who wants only a rain review, or only a rating review, has to run
+  more than they need.
+- **Work done twice.** The water balance is worked out in both `rain_comparison/` and
+  `output/2_water_balance/`, on different rain, with different plots.
+- **Manual calibration sits apart.** `calibration_app()` logs manual trials to whichever project
+  it is pointed at. Nothing points it at the site's own project, so manual and automatic
+  calibration of one site can end up in two logs.
+
+## The proposal
+
+### One folder a catchment, one folder a module
+
+```
+My_River/
+  index.md                  what has been run, when, its headline, and what is out of date
+  data/                     the inputs; no tool ever writes here
+  rain.yml                  settings for 1_rain
+  rating.yml                settings for 2_rating
+  site.yml                  settings for 3_checks to 6_uncertainty
+  1_rain/                   which catchment rain to calibrate on
+  2_rating/                 how far the flow can be trusted, and where
+  3_checks/                 the record: gaps, the water balance on the chosen rain, events
+  4_calibration/            the calibration log: automatic runs and manual trials alike
+  5_diagnostics/            how the calibrated model behaves
+  6_uncertainty/            how errors in the inputs carry into the flow
+```
+
+The numbers give the order the evidence flows in. They do not require it: every module
+can run alone, given its inputs. Each module that is not run is simply absent from the folder
+and marked "not run" in `index.md`.
+
+### Every module has the same shape
+
+```
+1_rain/
+  report.html            the module's report: plots with their notes, tables, findings
+  summary.md             the same findings in plain text, for a diff or an email
+  handoff.yml            what the later modules read; the module's only output they read
+  settings_used.yml      the settings as run, defaults filled in
+  tables/                every CSV
+  plots/                 every PNG
+  series/                (1_rain only) the catchment rain series
+```
+
+Learn one module's shape and you know them all. A later module reads only an earlier one's
+`handoff.yml`, never its tables, so a module's insides can change without breaking the rest.
+
+### The front door: index.md
+
+Written again after any module runs, and printed by `catchment_status("My_River")`:
+
+```
+My River at My Gauge                                   pdmS7 0.72.0
+
+  Module         Run                 Headline                                   Status
+  1_rain         2026-12-05 09:12    thiessen recommended; 3 warnings           ok
+  2_rating       2026-12-05 09:20    flow off the rating 2.1% of the time       ok
+  3_checks       2026-12-05 09:31    balance closes on thiessen                 ok
+  4_calibration  2026-12-05 10:02    NSE 0.86 validation; 5 for review          out of date:
+                                                                                1_rain re-run
+  5_diagnostics  not run
+  6_uncertainty  not run
+
+  Start with: 4_calibration/report.html, then review.csv (5 items for review)
+```
+
+**Out of date** is worked out from checksums: each module records the checksum of every
+hand-off it read. If an earlier module has been run again since, its hand-off no longer matches,
+so the later module is marked. Nothing is rerun automatically; the index says what to rerun.
+
+### The modules
+
+| Module | Run with | Needs | Hands on |
+|---|---|---|---|
+| 1_rain | `compare_rain("My_River")` | flow, PET, gauges (or the API), boundary | the rain series, rain error, warnings, mask, rainfall factor |
+| 2_rating | `review_rating("My_River")` | stage, flow; gaugings and ratings if any | rating band, highest gauged flow, mask (flow off the rating), warnings |
+| 3_checks | `check_record("My_River")` | flow, PET, rain (from 1_rain or a file) | warnings; the data is fit to calibrate, or why not |
+| 4_calibration | `calibrate_site("My_River")` or `calibration_app("My_River")` | 3_checks; 1_rain and 2_rating if run | the candidate model and its review |
+| 5_diagnostics | `diagnose_site("My_River")` | 4_calibration's candidate | |
+| 6_uncertainty | `input_uncertainty("My_River")` | 4_calibration's candidate; 1_rain's rain error | |
+
+A rain review alone is `new_catchment("My_River")`, fill in `rain.yml`, then
+`compare_rain("My_River")`. A rating review alone is the same with `rating.yml` and
+`review_rating()`. Neither needs `site.yml`.
+
+### 2_rating: the rating review as a module
+
+The rating review now runs only inside the rain comparison, and only when the balance fails.
+As a module it runs on request, whatever the balance. It calls reach.rate, which owns every
+rating method; pdmS7 lays out the folder and passes the results on. It holds what was built in
+0.67.0 and 0.68.0, moved out of `1_rain`:
+
+1. **The record read back:** the applied rating recovered from stage and flow
+   (`reach.rate::check_flow_record()`). It shows:
+   - revisions, and flow off the curve;
+   - flow above the top of the rating and above bankfull;
+   - the flow a stage error makes;
+   - stage rising in dry weather.
+2. **The rating in force against the gaugings** (`read_operational_ratings()`,
+   `compare_gaugings_to_rating()`), where gaugings and the ratings export are given.
+3. **A candidate rating** from the gaugings (`fit_rating()`), with its band
+   (`rating_uncertainty()`). It is for the hydrometry team to review, never for use in place of
+   the operational rating.
+4. **The hand-off.** It carries:
+   - the rating's band, for the peak tolerance;
+   - the highest gauged flow, which `site.yml` now asks for by hand;
+   - the periods the flow is off the applied rating, as a mask;
+   - the warnings.
+
+`1_rain`'s balance diagnosis then reads `2_rating/handoff.yml` where it exists, rather than
+running the checks itself. When it does not exist, the diagnosis says the rating was not
+reviewed, and that `review_rating()` would test it.
+
+### 4_calibration: manual and automatic in one log
+
+The folder is the calibration log project itself, so there is one log a site, whoever calibrates.
+
+- `calibrate_site("My_River")` registers the data (with the mask and decisions from the
+  hand-offs) and runs the automatic search, as `calibrate_site.R` does now.
+- `calibration_app("My_River")` opens the same project. Manual trials are logged beside the
+  automatic runs, and the app can start from the automatic candidate.
+- `site.yml` gains `calibration: auto`, `manual` or `both`.
+  - `manual` registers the data and stops, ready for the app.
+  - `both` runs the search, then leaves the project open for manual refinement.
+- The report, the review and the sign-off cover every entry, manual or automatic, as the log
+  already records who made each one and how.
+
+### The batch
+
+A basin in a batch is a catchment folder that holds only `4_calibration`. `basin.yml` is
+`site.yml`'s calibration keys. `calibrate_batch()` keeps its own layout, a folder of basins,
+but each basin's project becomes `<basin>/4_calibration/`. The batch can then pass a basin
+to `catchment_status()` and `calibration_app()` like any other.
+
+### The scripts
+
+`calibrate_site.R` becomes about 50 lines, as `compare_rain.R` did in 0.69.0. Each step
+becomes a function, so it runs in its own environment and no longer overwrites a user's
+variables (`folder`, `site`, `flow` and the rest). The settings tour shrinks to one call per
+module. The pipeline's copies follow.
+
+## What does not change
+
+- **The analysis.** Every table and plot is the same, moved. As in the 0.67.0 to 0.69.0
+  refactor, the harness compares old and new outputs file by file, by name.
+- **The settings.** `rain.yml` and `site.yml` keep their keys. `rating.yml` takes the rating
+  keys now in `rain.yml`, which `rain.yml` still accepts for a release, with a message.
+- **Ownership.** Fetching stays in reach.io, rating methods in reach.rate. No QC flag is set.
+- **Old folders still read.** A `rain_comparison:` key naming an old-style folder still works.
+  An existing project still opens.
+
+## Order of work
+
+Four PRs, each releasable alone:
+
+1. **0.72.0, the layout and the index:**
+   - `new_catchment()`, `index.md`, `catchment_status()`;
+   - the module shape;
+   - `1_rain` writing to it (`tables/`, `plots/`, `series/`, `handoff.yml`).
+2. **0.73.0, 2_rating:** `review_rating()` and `rating.yml`, the rating steps moved out of
+   `1_rain`, and the hand-off read by the balance diagnosis and by calibration.
+3. **0.74.0, calibration as functions:**
+   - `check_record()`, `calibrate_site()`, `diagnose_site()` and `input_uncertainty()`;
+   - `calibration: auto | manual | both`;
+   - `calibration_app()` opening the catchment's project;
+   - `calibrate_site.R` thinned to calls.
+4. **0.75.0, the batch:** basin projects under `4_calibration/`, and the tour and the article
+   rewritten for the new layout.
+
+## Risks
+
+- **Size.** Step 3 moves about 1,400 lines of `calibrate_site.R`, the same order as the rain
+  refactor. It goes one module a commit, with the harness after each.
+- **Users mid-calibration.** A site already calibrated keeps its old `output/` folder. Nothing
+  moves it. New runs go to the new layout.
+- **Staleness by checksum** marks a module out of date after any rerun upstream, even one that
+  changed nothing material. That errs on the safe side, and the index says why.
+
+## Decisions wanted
+
+1. **Settings files:** one file per module (`rain.yml`, `rating.yml`, `site.yml`),
+   recommended, so a module's settings stay with the person who owns it (hydrometry owns the
+   rating). The alternative is one `catchment.yml` with a section per module.
+2. **Numbered folders** (`1_rain` and the rest), recommended, so the order of the evidence
+   shows. The alternative is names alone (`rain/`, `rating/`).
+3. **`site.yml`'s name:** keep it (recommended, as every existing site uses it), or rename it
+   `calibration.yml` to match the module it drives.
+4. **The order of the PRs:** layout first (recommended, as the rest builds on it), or the
+   rating module first, as it is the most wanted.

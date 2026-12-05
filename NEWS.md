@@ -1,3 +1,30 @@
+# pdmS7 0.72.0
+
+- **One folder a catchment, one folder a module.** The first step of the agreed design in
+  `catchment-layout-design.md`.
+  - `new_catchment("My_River")` sets up the folder: `data/`, `rain.yml` and `site.yml`.
+    `practice = TRUE` fills it with the practice catchment, ready to run.
+  - `compare_rain()` takes the catchment's folder as well as a `rain.yml`, and writes the rain
+    module, `1_rain`, by default (`output_folder` was `rain_comparison`). The module has the
+    shape every module will share: `report.html`, `summary.md`, `handoff.yml`,
+    `settings_used.yml`, `tables/` and `plots/`, with `series/` for the catchment rain (was
+    `catchment_rain/`) and `cache/` for the downloads and radar extracts.
+  - `catchment_status()` reads each module's record and writes `index.md`, the catchment's
+    front door: what has run, when, its headline, and what is out of date. A module records the
+    checksum of each hand-off it read, so one run again upstream marks it. `compare_rain()`
+    writes the index when it writes a catchment's `1_rain`.
+  - A `site.yml` beside `1_rain`, with no `rain:` line and no `rain_comparison:`, takes its rain
+    from `1_rain`.
+- **Nothing in the analysis changed.** On the practice catchment every plot and table is the
+  same, byte for byte, as 0.71.1's; only the paths that name files differ.
+- **Old folders still work.** `read_calibration_inputs()` reads `calibration_inputs.yml` where a
+  folder has no `handoff.yml`, so `rain_comparison:` naming an old folder still works. A cache
+  file left at the top of an old output folder is moved into `cache/` on the next run, so
+  nothing is downloaded or extracted again. To keep writing to an old folder, set
+  `output_folder` in `rain.yml`.
+- `write_calibration_inputs()` takes `module`, the run's record. The hand-off's file is now
+  `handoff.yml`; `calibration_inputs.yml` is the old name.
+
 # pdmS7 0.71.1
 
 - **`inst/examples/settings_files.R` covers the whole way of working**, commented throughout,

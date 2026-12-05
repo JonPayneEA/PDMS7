@@ -58,7 +58,7 @@ test_that("no rain error and no warnings read as NA and none", {
 })
 
 test_that("a missing hand-off or a missing series is refused with what to do", {
-  expect_error(read_calibration_inputs(tempdir()), "run compare_rain.R")
+  expect_error(read_calibration_inputs(tempdir()), "run compare_rain()")
   folder <- comparison()
   unlink(file.path(folder, "catchment_rain", "multiquadric.csv"))
   expect_error(read_calibration_inputs(folder), "missing for multiquadric")
@@ -135,7 +135,7 @@ test_that("the example site.yml leaves the comparison out and forecasts stage", 
 
 test_that("both scripts know the hand-off", {
   cr <- rain_code()
-  call <- 'write_calibration_inputs(file.path(output_folder, "calibration_inputs.yml"),'
+  call <- 'write_calibration_inputs(file.path(output_folder, "handoff.yml"),'
   expect_true(any(grepl(call, cr, fixed = TRUE)))
   cs <- readLines(system.file("scripts", "calibrate_site.R", package = "pdmS7"))
   expect_true(any(grepl("ci <- s$calibration_inputs", cs, fixed = TRUE)))

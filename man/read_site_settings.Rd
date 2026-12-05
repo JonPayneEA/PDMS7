@@ -41,10 +41,12 @@ source(system.file("scripts", "calibrate_site.R", package = "pdmS7"))
 Relative paths are taken from the folder the settings file is in; data files from the
 \code{data: folder} under it. Every problem found is reported at once, not one at a time.
 
-With \verb{rain_comparison:} naming the output folder of \code{compare_rain.R}, the rain comes from
-its \code{calibration_inputs.yml}: the series it recommends, the first to calibrate on, and its
-rain error unless \code{rain_error} is given. Give the rain that way or in \code{data: rain}, not both.
-Settings read again in R take their rain from the comparison afresh.
+With \verb{rain_comparison:} naming the output folder of \code{\link[=compare_rain]{compare_rain()}}, the rain comes from
+its \code{handoff.yml}: the series it recommends, the first to calibrate on, and its rain error
+unless \code{rain_error} is given. Give the rain that way or in \code{data: rain}, not both. In a
+catchment's folder (see \code{\link[=new_catchment]{new_catchment()}}), a \code{site.yml} that gives neither takes the rain
+from \verb{1_rain} beside it, once the comparison has run there. Settings read again in R take
+their rain from the comparison afresh.
 }
 \examples{
 settings <- read_site_settings(system.file("examples", "site.yml", package = "pdmS7"))

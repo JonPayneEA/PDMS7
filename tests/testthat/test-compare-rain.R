@@ -82,13 +82,24 @@ test_that("a run on two gauges that read alike", {
   expect_true(x$recommended$series %in% c("thiessen", "equal"))
   expect_identical(x$handoff$series, x$recommended$series)
   # The tables and the hand-off are written; with report = FALSE, no plots and no report.
+  # The module's shape: the hand-off and the settings at the top, every CSV in tables/, the
+  # catchment rain in series/.
   out <- x$folder
-  expect_true(file.exists(file.path(out, "calibration_inputs.yml")))
-  expect_true(file.exists(file.path(out, "rain_ranking.csv")))
+  expect_true(file.exists(file.path(out, "handoff.yml")))
+  expect_true(file.exists(file.path(out, "settings_used.yml")))
+  expect_true(file.exists(file.path(out, "tables", "rain_ranking.csv")))
+  expect_true(file.exists(file.path(out, "series", paste0(x$recommended$series[1], ".csv"))))
+  expect_length(list.files(out, "\\.csv$"), 0)
   expect_false(file.exists(file.path(out, "report.html")))
-  expect_length(list.files(out, "\\.png$"), 0)
+  expect_length(list.files(out, "\\.png$", recursive = TRUE), 0)
   expect_identical(names(read_calibration_inputs(out)$rain), x$handoff$series)
   expect_output(print(x), "Recommended for calibration")
+  # The output folder is 1_rain, by default, so the catchment's index says the module ran.
+  expect_identical(basename(out), "1_rain")
+  status <- catchment_status(dirname(out), write = FALSE)
+  expect_identical(status$status[1], "ok")
+  expect_match(status$headline[1], paste(x$recommended$series[1], "recommended"), fixed = TRUE)
+  expect_true(file.exists(file.path(dirname(out), "index.md")))
 })
 
 # Guards: an empty folder set up, and nothing overwritten
