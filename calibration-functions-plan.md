@@ -1,6 +1,6 @@
 # calibrate_site.R into functions: plan
 
-Status: proposed 2026-12-05, for agreement before any code. It covers 0.74.0 in
+Status: agreed 2026-12-05, with the six recommendations taken. It covers 0.74.0 in
 `catchment-layout-design.md`: calibration as functions, in the catchment's modules.
 
 ## Why
