@@ -289,7 +289,7 @@ folder; data files from `data: folder`.
 | `site:` | `name`, `gauge`, `area_km2` | the site |
 | `data:` | `folder`, `step_hours`, `flow`, `pet`, `rain`, `rain_gauges` | the data files; several named rain files are compared, the first calibrates |
 | windows | `calibration`, `validation` | the years calibrated on and checked on |
-| the run | `output`, `stop_after_checks`, `effort`, `bayes_generations` | where results go, how hard to search; a first run stops after the checks |
+| the run | `output`, `stop_after_checks`, `calibration_mode`, `effort`, `bayes_generations` | where results go, who calibrates, how hard to search; a first run stops after the checks |
 | the rain | `rainfall_factor`, `rain_error`, `rain_comparison`, `choices` | the rain and how far it may be scaled |
 | snow | `snow`, `temperature` | PACK before the PDM, with a temperature file |
 | floods | `thresholds`, `highest_gauged_m3s` | thresholds to score, and the top of the gaugings |

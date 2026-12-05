@@ -155,11 +155,20 @@ The folder is the calibration log project itself, so there is one log a site, wh
   hand-offs) and runs the automatic search, as `calibrate_site.R` does now.
 - `calibration_app("My_River")` opens the same project. Manual trials are logged beside the
   automatic runs, and the app can start from the automatic candidate.
-- `site.yml` gains `calibration: auto`, `manual` or `both`.
+- `site.yml` gains `calibration_mode: auto`, `manual` or `both`.
   - `manual` registers the data and stops, ready for the app.
   - `both` runs the search, then leaves the project open for manual refinement.
 - The report, the review and the sign-off cover every entry, manual or automatic, as the log
   already records who made each one and how.
+
+Built in 0.74.1. The key is `calibration_mode`, not `calibration`, since `calibration:` is
+already the calibration window. `calibration_app()` takes the catchment's folder or its
+`site.yml` and opens `4_calibration/project`, starting each trial from the candidate when
+there is one. After work in the app, `calibrate_site()` validates the candidate proposed there
+and rewrites `4_calibration`; with no candidate it leaves the project as it is.
+`diagnose_site()` and `input_uncertainty()` wait for a candidate. One limit: a project with
+trials but no candidate, switched to `auto` or `both`, is moved aside as `_unfinished_<time>`
+and the search starts afresh, as `calibrate_project()` has always done.
 
 ### 7_postprocessing: the AR error correction as a module
 
@@ -248,11 +257,11 @@ Five PRs, each releasable alone:
    `1_rain`, and the hand-off read by the balance diagnosis and by calibration.
 3. **0.74.0, calibration as functions:**
    - `check_record()`, `calibrate_site()`, `diagnose_site()` and `input_uncertainty()`;
-   - `calibration: auto | manual | both`;
+   - `calibration_mode: auto | manual | both`;
    - `calibration_app()` opening the catchment's project;
    - `calibrate_site.R` thinned to calls.
 
-   Built in 0.74.0, except the `calibration:` modes and the app, which follow in 0.74.1
+   Built in 0.74.0, except the `calibration_mode:` modes and the app, built in 0.74.1
    (`calibration-functions-plan.md`). The PDM for PCs file is written by `calibrate_site()`
    into `4_calibration`, beside the model it exports, and the comparison with an earlier model
    by `diagnose_site()` into `5_diagnostics`, where the script wrote them.

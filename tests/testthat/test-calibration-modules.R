@@ -112,3 +112,73 @@ test_that("output: keeps the modules apart in a folder of their own", {
   # No index.md in the catchment's folder or the results': the modules are apart from it.
   expect_false(file.exists(file.path(folder, "index.md")))
 })
+
+# Guards: calibration_mode: manual registers for the app and stops; the app opens the site's
+# project and starts from the candidate; a candidate proposed by hand is then validated
+test_that("calibration_mode: manual registers the data for the app, with no search", {
+  withr::local_options(pdmS7.user = "A Tester", pdmS7.role = "custodian")
+  folder <- practice_site()
+  on.exit(unlink(dirname(folder), recursive = TRUE), add = TRUE)
+  settings <- read_site_settings(file.path(folder, "site.yml"))
+  expect_identical(settings$calibration_mode, "auto")
+  settings$calibration_mode <- "by hand"
+  expect_error(read_site_settings(settings), "calibration_mode must be auto, manual or both")
+  settings$calibration_mode <- "manual"
+  settings$stop_after_checks <- FALSE
+  utils::capture.output(x <- calibrate_site(settings))
+  project <- file.path(folder, "4_calibration", "project")
+  # Started, registered and a structure selected: three entries, no search, no candidate.
+  types <- vapply(.read_entries(.project_path(project)), `[[`, "", "type")
+  expect_identical(types, c("project_start", "data_registered", "structure_selected"))
+  expect_null(x$model)
+  h <- yaml::read_yaml(file.path(folder, "4_calibration", "handoff.yml"))
+  expect_identical(h$calibration_mode, "manual")
+  expect_null(h$candidate)
+  expect_identical(h$trials, 0L)
+  expect_match(readLines(file.path(folder, "4_calibration", "summary.md")),
+               "calibration_app", all = FALSE)
+  # The later modules wait for a candidate, and say where to make one.
+  expect_error(diagnose_site(settings), "no candidate yet: propose one in calibration_app")
+  # A second run, still without a candidate, leaves the project as it is.
+  utils::capture.output(calibrate_site(settings))
+  expect_length(.read_entries(.project_path(project)), 3)
+
+  # The app finds the project from the catchment's folder or its site.yml.
+  expect_identical(.app_project(folder), file.path(normalizePath(folder), "4_calibration",
+                                                   "project"))
+  expect_identical(.app_project(file.path(folder, "site.yml")), .app_project(folder))
+  expect_identical(.app_project(project), project)
+  expect_null(.app_project(NULL))
+
+  # One trial by hand from the structure, proposed as the candidate; the app now starts there,
+  # not from the latest run.
+  log_trial(project, parent = "0003", changes = c(surface.k1 = 10), verdict = "better",
+            reasoning = "A slower fast store, by hand.")
+  log_trial(project, parent = "0004", changes = c(surface.k1 = 14), verdict = "worse",
+            reasoning = "Too slow.")
+  propose_candidate(project, "0004", "The better trial by hand.")
+  entries <- .read_entries(.project_path(project))
+  choices <- c(`0003 structure` = "0003", `0004 trial` = "0004", `0005 trial` = "0005")
+  expect_identical(.default_parent(entries, choices), "0004")
+  expect_identical(.default_parent(entries[1:5], choices), "0005")
+  expect_identical(.default_parent(entries, character(0)), character(0))
+
+  # calibrate_site() again: the candidate is validated and 4_calibration updated, with no
+  # search added to the log.
+  utils::capture.output(y <- calibrate_site(settings))
+  types <- vapply(.read_entries(.project_path(project)), `[[`, "", "type")
+  expect_false("auto_calibration" %in% types)
+  expect_true("validation" %in% types)
+  h <- yaml::read_yaml(file.path(folder, "4_calibration", "handoff.yml"))
+  # The candidate is its own entry, the sixth, proposing trial 0004.
+  expect_identical(h$candidate, "0006")
+  expect_identical(read_projects(project)$candidate, "0006")
+  expect_identical(y$config$surface$k1, 10)
+})
+
+test_that("the app refuses a folder with no project, saying what to run", {
+  folder <- practice_site()
+  on.exit(unlink(dirname(folder), recursive = TRUE), add = TRUE)
+  expect_error(.app_project(folder), "No calibration project .*calibrate_site")
+  expect_error(.app_project(file.path(folder, "data")), "Not a calibration project")
+})

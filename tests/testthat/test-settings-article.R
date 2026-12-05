@@ -32,8 +32,8 @@ test_that("the article names every key rain.yml takes", {
 test_that("the article names every key site.yml takes, by its name in the file", {
   text <- settings_article()
   keys <- unique(vapply(pdmS7:::.site_keys, function(w) w[length(w)], ""))
-  # 33 settings, each named once in .site_keys.
-  expect_length(keys, 33L)
+  # 34 settings, each named once in .site_keys (calibration_mode the 34th, in 0.74.1).
+  expect_length(keys, 34L)
   expect_identical(unnamed(keys, text), character(0))
 })
 

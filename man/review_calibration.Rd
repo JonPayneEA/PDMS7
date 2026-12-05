@@ -36,7 +36,7 @@ factor at a bound says the balance wanted more than the rain evidence allows;
 }
 \examples{
 \dontrun{
-review_calibration("My_River/output/4_calibration/project")
+review_calibration("My_River/4_calibration/project")
 }
 }
 \seealso{

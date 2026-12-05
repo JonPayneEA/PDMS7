@@ -116,6 +116,12 @@
   have <- file.exists(file.path(s$output, module, "handoff.yml")) &&
     (module != "4_calibration" || dir.exists(file.path(s$output, module, "project")))
   .check(have, sprintf("%s has not been run in %s: run %s first.", module, s$output, fun))
+  if (module == "4_calibration") {
+    .check(.calib_has_candidate(file.path(s$output, module, "project")),
+           sprintf(paste("4_calibration in %s has no candidate yet: propose one in",
+                         "calibration_app(\"%s\"), then run calibrate_site() again."),
+                   s$output, s$home))
+  }
 }
 
 # Quietens the project log for a module's run, and records who ran it, as the starter script

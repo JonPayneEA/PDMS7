@@ -198,6 +198,11 @@ catchments. It then shows the band of flows that storm-by-storm rain errors allo
 module's `report.html` (or `summary.md`): every plot has a note under it on what it shows and
 what should worry you.
 
+To calibrate by hand, set `calibration_mode: manual`: `calibrate_site()` registers the data
+and stops, and `calibration_app("My_River")` opens the same project, logging each trial with
+its reasoning. `both` runs the search first and leaves the candidate to refine in the app.
+Propose the best run as the candidate, then run `calibrate_site()` again to validate it.
+
 ### Which rain series to use
 
 How the rain comparison, its hand-off and the site calibration fit together, with the review
