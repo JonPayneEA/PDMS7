@@ -1,7 +1,9 @@
 # One folder for a catchment: design
 
 Status: agreed 2026-12-05, with the four recommendations taken: one settings file per module,
-numbered folders, `site.yml` keeps its name, and the layout first. 0.72.0 builds the layout.
+numbered folders, `site.yml` keeps its name, and the layout first. 0.72.0 built the layout.
+Amended 2026-12-05, agreed the same day: a seventh module, `7_postprocessing`, the AR error
+correction with reach.postproc, in 0.76.0.
 
 ## Why
 
@@ -39,12 +41,14 @@ My_River/
   rain.yml                  settings for 1_rain
   rating.yml                settings for 2_rating
   site.yml                  settings for 3_checks to 6_uncertainty
+  postproc.yml              settings for 7_postprocessing
   1_rain/                   which catchment rain to calibrate on
   2_rating/                 how far the flow can be trusted, and where
   3_checks/                 the record: gaps, the water balance on the chosen rain, events
   4_calibration/            the calibration log: automatic runs and manual trials alike
   5_diagnostics/            how the calibrated model behaves
   6_uncertainty/            how errors in the inputs carry into the flow
+  7_postprocessing/         the AR error correction to go live with the model
 ```
 
 The numbers give the order the evidence flows in. They do not require it: every module
@@ -82,6 +86,7 @@ My River at My Gauge                                   pdmS7 0.72.0
                                                                                 1_rain re-run
   5_diagnostics  not run
   6_uncertainty  not run
+  7_postprocessing  not run
 
   Start with: 4_calibration/report.html, then review.csv (5 items for review)
 ```
@@ -100,6 +105,7 @@ so the later module is marked. Nothing is rerun automatically; the index says wh
 | 4_calibration | `calibrate_site("My_River")` or `calibration_app("My_River")` | 3_checks; 1_rain and 2_rating if run | the candidate model and its review |
 | 5_diagnostics | `diagnose_site("My_River")` | 4_calibration's candidate | |
 | 6_uncertainty | `input_uncertainty("My_River")` | 4_calibration's candidate; 1_rain's rain error | |
+| 7_postprocessing | `postprocess_site("My_River")` | 4_calibration's candidate; 3_checks' events | the AR parameters to go live, their lead-time skill, warnings |
 
 A rain review alone is `new_catchment("My_River")`, fill in `rain.yml`, then
 `compare_rain("My_River")`. A rating review alone is the same with `rating.yml` and
@@ -147,6 +153,57 @@ The folder is the calibration log project itself, so there is one log a site, wh
 - The report, the review and the sign-off cover every entry, manual or automatic, as the log
   already records who made each one and how.
 
+### 7_postprocessing: the AR error correction as a module
+
+A forecast is updated with the gauged flow: the model's recent error is carried forward by an
+autoregressive (AR) model, and decays over the lead time. Choosing that AR is a decision as
+consequential as the calibration, and today it sits outside the catchment's evidence. As a
+module it runs on the calibrated model, on request, and hands on the parameters to go live.
+
+reach.postproc owns every AR method, as reach.rate owns the ratings. pdmS7 supplies the series,
+lays out the folder and passes the results on. reach.postproc goes in Suggests, checked when
+the module runs.
+
+1. **The error series.** The observed flow against the candidate's simulation, over the
+   calibration and validation windows (`calculate_model_error()`,
+   `align_forecast_series()`), with `3_checks`' events and `1_rain`'s mask carried across.
+2. **The candidate parameter sets,** each a reach.postproc `ar_parameters` set in the
+   Deltares sign convention:
+   - the EA 2024 default (`default_ar_parameters()`);
+   - the default family at the catchment's own timescale (`default_family_ar_parameters()`),
+     the principal decay from the PDM's response time, cross-checked against
+     `feh_time_to_peak()` where the FEH descriptors are given;
+   - fitted from the floods (`fit_ar_from_events()`), pooled over the calibration window's
+     events and never the validation's;
+   - optionally, event-triggered AR (`et_ar_configuration()`) with a rainfall trigger, shown
+     for interest only: reach.postproc marks ET-AR as untested and not yet deployable in IMFS,
+     so it is never recommended.
+3. **Each set assessed** (`assess()`, `assessment_table()`): its characteristic roots, their
+   stability, and the EA parameter checks, with the roots plotted.
+4. **Each set scored** at fixed lead times on the validation window (`fixed_lead_ar()`,
+   `score_lead_times()`): MAE, RMSE and bias, simulated against updated, at 1 to 6 hours by
+   default, over the whole record and over the floods apart. The largest floods are shown
+   updated from one origin (`single_origin_ar_update()`), so a person sees what the forecaster
+   would.
+5. **The recommendation:** the simplest set that passes `assess()` and is not beaten on the
+   floods at the lead times that matter, with the reason. It is a recommendation for sign-off,
+   never adopted on its own.
+6. **The hand-off.** It carries:
+   - the chosen coefficients, order, sign convention, label and source;
+   - the lead-time skill of the chosen set against no updating;
+   - the warnings (a set that fails a check, a gain that vanishes at long lead times).
+
+Settings in `postproc.yml`: the lead times, the floods' threshold, the FEH descriptors, which
+candidates to try, and `et_ar: false`. A separate file, as the forecasting team owns the
+updating as hydrometry owns the rating. Run with `postprocess_site("My_River")`; it needs
+`4_calibration`'s candidate, and records the checksum of that hand-off, so a recalibration
+marks it out of date in `index.md`. Its headline reads, for example, "AR(3) fitted from 14
+floods: 2-hour MAE down 41%; roots stable".
+
+pdmS7's own `fit_error_updater()` and `error_updater()` stay, for the hindcast and
+forecast-updating articles, but the module uses reach.postproc's methods throughout, so the
+parameters that go live are worked out by one implementation.
+
 ### The batch
 
 A basin in a batch is a catchment folder that holds only `4_calibration`. `basin.yml` is
@@ -173,7 +230,7 @@ module. The pipeline's copies follow.
 
 ## Order of work
 
-Four PRs, each releasable alone:
+Five PRs, each releasable alone:
 
 1. **0.72.0, the layout and the index:**
    - `new_catchment()`, `index.md`, `catchment_status()`;
@@ -188,6 +245,8 @@ Four PRs, each releasable alone:
    - `calibrate_site.R` thinned to calls.
 4. **0.75.0, the batch:** basin projects under `4_calibration/`, and the tour and the article
    rewritten for the new layout.
+5. **0.76.0, 7_postprocessing:** `postprocess_site()` and `postproc.yml`, with reach.postproc in
+   Suggests; `catchment_status()` lists the seventh module.
 
 ## Risks
 
@@ -198,7 +257,9 @@ Four PRs, each releasable alone:
 - **Staleness by checksum** marks a module out of date after any rerun upstream, even one that
   changed nothing material. That errs on the safe side, and the index says why.
 
-## Decisions wanted
+## Decisions
+
+Each recommendation below was taken on 2026-12-05.
 
 1. **Settings files:** one file per module (`rain.yml`, `rating.yml`, `site.yml`),
    recommended, so a module's settings stay with the person who owns it (hydrometry owns the
@@ -209,3 +270,10 @@ Four PRs, each releasable alone:
    `calibration.yml` to match the module it drives.
 4. **The order of the PRs:** layout first (recommended, as the rest builds on it), or the
    rating module first, as it is the most wanted.
+5. **Post-processing's settings:** a file of its own, `postproc.yml` (recommended, as the
+   forecasting team owns the updating as hydrometry owns the rating), or a section of
+   `site.yml`.
+6. **Its name:** `7_postprocessing`, run with `postprocess_site()` (recommended), or
+   `7_updating`.
+7. **When:** 0.76.0, after the batch (recommended, as it needs the calibration as functions
+   from 0.74.0), or 0.75.0, before it.

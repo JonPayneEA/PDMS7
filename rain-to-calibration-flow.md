@@ -145,7 +145,8 @@ flowchart TB
 | 0.69.0 | `compare_rain(settings)`: the comparison in one call, the script a wrapper (refactor, step 3 of 3) | Merged |
 | 0.70.0 | A practice catchment for the rain comparison, `new_rain_site()`, and the article "Comparing catchment rain" | Merged |
 | 0.71.0 | The article "Settings files" and the settings tour | Merged |
-| 0.72.0 | One folder a catchment: `new_catchment()`, `index.md`, `catchment_status()`, and `1_rain` in the module shape | Built |
+| 0.72.0 | One folder a catchment: `new_catchment()`, `index.md`, `catchment_status()`, and `1_rain` in the module shape | Merged |
 | 0.73.0 | `2_rating`: `review_rating()` and `rating.yml` | *planned* |
 | 0.74.0 | Calibration as functions; manual and automatic in one log | *planned* |
 | 0.75.0 | The batch's basins in the catchment layout | *planned* |
+| 0.76.0 | `7_postprocessing`: the AR error correction with reach.postproc | *planned* |
