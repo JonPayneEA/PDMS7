@@ -143,7 +143,7 @@
 .app_trial <- function(input, output, session, rv, act, state) {
   shiny::observe({
     choices <- .node_choices(state$nodes(), state$headline())
-    selected <- if (length(choices)) choices[[length(choices)]] else character(0)
+    selected <- .default_parent(state$entries(), choices)
     shiny::updateSelectInput(session, "parent", choices = choices, selected = selected)
   })
   parent <- shiny::reactive({

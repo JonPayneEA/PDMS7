@@ -33,7 +33,15 @@
 #' The app runs on your own machine and reads data files from local or shared-drive paths.
 #' Enter your name and role at the top; they are recorded in every entry, with your login.
 #'
-#' @param project Optional path of a calibration project to open.
+#' Given a catchment's folder or its `site.yml`, the app opens the site's own project,
+#' `4_calibration/project`, so manual trials go in the same log as [calibrate_site()]'s search.
+#' Trials start from the candidate when there is one, else from the latest run. With
+#' `calibration_mode: manual` in `site.yml`, [calibrate_site()] registers the data and stops,
+#' ready for the app; run it again once a candidate is proposed, to validate it and bring
+#' `4_calibration` up to date.
+#'
+#' @param project Optional: a calibration project folder, a catchment's folder or a
+#'   `site.yml` file.
 #' @return A Shiny app object; printing it, as at the console, runs it.
 #' @examples
 #' if (interactive() && requireNamespace("shiny", quietly = TRUE)) {
@@ -44,7 +52,38 @@
 calibration_app <- function(project = NULL) {
   .check(requireNamespace("shiny", quietly = TRUE),
          "The calibration app needs the shiny package: install.packages(\"shiny\")")
+  project <- .app_project(project)
   shiny::shinyApp(.app_ui(project), .app_server(project))
+}
+
+# The project to open: a project folder as given; for a catchment's folder or its site.yml,
+# the site's own project in 4_calibration, which calibrate_site() starts.
+.app_project <- function(project) {
+  if (is.null(project)) return(NULL)
+  .check(is.character(project) && length(project) == 1 && file.exists(project),
+         "project must be a calibration project, a catchment's folder or a site.yml that exists")
+  if (dir.exists(project) && file.exists(file.path(project, .marker))) return(project)
+  site <- if (dir.exists(project)) file.path(project, "site.yml") else project
+  .check(file.exists(site) && grepl("\\.ya?ml$", site),
+         paste("Not a calibration project, nor a catchment's folder with site.yml:", project))
+  out <- read_site_settings(site)$output
+  found <- file.path(out, "4_calibration", "project")
+  .check(file.exists(file.path(found, .marker)),
+         sprintf(paste("No calibration project in %s yet. Run calibrate_site(\"%s\") first;",
+                       "with calibration_mode: manual it registers the data for the app and",
+                       "stops."), file.path(out, "4_calibration"), project))
+  found
+}
+
+# The run a trial starts from by default: the candidate's entry when there is one, else the
+# latest run. `choices` are the menu's ids, named by their labels.
+.default_parent <- function(entries, choices) {
+  if (!length(choices)) return(character(0))
+  candidate <- .latest(entries, "candidate")
+  if (!is.null(candidate) && as.character(candidate$entry) %in% choices) {
+    return(as.character(candidate$entry))
+  }
+  choices[[length(choices)]]
 }
 
 # ---- Helpers -----------------------------------------------------------------------------

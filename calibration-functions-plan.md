@@ -91,8 +91,8 @@ Two PRs, each releasable alone:
    `calibrate_site()`, `diagnose_site()`, `input_uncertainty()`, the thin script, the
    rating keys retired, tests, the starter-script tests moved onto the functions, NEWS and
    docs. The pipeline's copies of `calibrate_site.R` and `site.yml` follow in their own PR.
-2. **0.74.1, manual and automatic in one log:** `calibration:` in `site.yml`,
-   `calibration_app("My_River")`.
+2. **0.74.1, manual and automatic in one log:** `calibration_mode:` in `site.yml` (not
+   `calibration:`, which is the window), `calibration_app("My_River")`. Built.
 
 The batch (0.75.0) then calls `calibrate_site()` in place of its own copy of the steps.
 

@@ -7,7 +7,8 @@
 calibration_app(project = NULL)
 }
 \arguments{
-\item{project}{Optional path of a calibration project to open.}
+\item{project}{Optional: a calibration project folder, a catchment's folder or a
+\code{site.yml} file.}
 }
 \value{
 A Shiny app object; printing it, as at the console, runs it.
@@ -35,6 +36,13 @@ reopening.
 
 The app runs on your own machine and reads data files from local or shared-drive paths.
 Enter your name and role at the top; they are recorded in every entry, with your login.
+
+Given a catchment's folder or its \code{site.yml}, the app opens the site's own project,
+\verb{4_calibration/project}, so manual trials go in the same log as \code{\link[=calibrate_site]{calibrate_site()}}'s search.
+Trials start from the candidate when there is one, else from the latest run. With
+\code{calibration_mode: manual} in \code{site.yml}, \code{\link[=calibrate_site]{calibrate_site()}} registers the data and stops,
+ready for the app; run it again once a candidate is proposed, to validate it and bring
+\verb{4_calibration} up to date.
 }
 \examples{
 if (interactive() && requireNamespace("shiny", quietly = TRUE)) {

@@ -26,8 +26,8 @@ A rerun upstream that changed nothing material still marks the later module, whi
 the safe side.
 }
 \details{
-\code{\link[=compare_rain]{compare_rain()}} calls it when it writes into a catchment's \verb{1_rain}, so \code{index.md} is
-always current; call it to see the status, or after moving a folder.
+Each module calls it when it writes into a catchment's folder, so \code{index.md} is always
+current; call it to see the status, or after moving a folder.
 }
 \examples{
 folder <- new_catchment(file.path(tempdir(), "status_example"))

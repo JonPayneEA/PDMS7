@@ -32,6 +32,7 @@
   output = "output",
   stop_after_checks = "stop_after_checks",
   effort = "effort",
+  calibration_mode = "calibration_mode",
   rainfall_factor = "rainfall_factor",
   thresholds = "thresholds",
   highest_gauged_m3s = "highest_gauged_m3s",
@@ -84,7 +85,7 @@
 #'   made in R are checked too).
 #' @return A list of class `pdm_site_settings`: `name`, `gauge`, `area_km2`, `step_hours`,
 #'   `flow`, `pet`, `rain` (a named list; the first calibrates), `snow`, `temperature`,
-#'   `calibration`, `validation`, `output`, `stop_after_checks`, `effort`,
+#'   `calibration`, `validation`, `output`, `stop_after_checks`, `effort`, `calibration_mode`,
 #'   `rainfall_factor` (`NULL` when fixed, else the range to search), `thresholds` (a data
 #'   frame or `NULL`), `highest_gauged_m3s`, `pdm_for_pcs_inp`, `previous_project`,
 #'   `rain_gauges` (a named list of single-gauge files, or `NULL`), `rain_error` (the typical
@@ -296,6 +297,13 @@ read_site_settings <- function(x) {
   s$output <- as.character(or(s$output, "."))
   s$output <- if (s$output %in% c(".", "./")) home else from(s$output, home)
   s$stop_after_checks <- !identical(s$stop_after_checks, FALSE)
+  # auto: calibrate_site() runs the search; manual: it registers the data for the app and
+  # stops; both: the search, then the app for refinement.
+  s$calibration_mode <- as.character(or(s$calibration_mode, "auto"))
+  if (length(s$calibration_mode) != 1 || !s$calibration_mode %in% c("auto", "manual", "both")) {
+    fail("calibration_mode must be auto, manual or both.")
+    s$calibration_mode <- "auto"
+  }
   s$effort <- as.character(or(s$effort, "standard"))
   if (!s$effort %in% c("quick", "standard", "thorough")) {
     fail("effort must be quick, standard or thorough, not '", s$effort, "'.")
@@ -621,6 +629,10 @@ print.pdm_site_settings <- function(x, ...) {
   cat("  Calibration:  ", window(x$calibration), "\n", sep = "")
   cat("  Validation:   ", window(x$validation), "\n", sep = "")
   cat("  Effort:       ", x$effort, "\n", sep = "")
+  cat("  Calibration:  ", x$calibration_mode, switch(x$calibration_mode,
+      auto = " (the search proposes the candidate)",
+      manual = " (registered for calibration_app(); no search)",
+      both = " (the search, then calibration_app() to refine)"), "\n", sep = "")
   cat("  Rain factor:  ", if (is.null(x$rainfall_factor)) "fixed at 1" else
         paste("searched from", window(round(x$rainfall_factor, 3))),
       " (", x$rainfall_factor_reason, ")", if (isTRUE(x$rainfall_factor_review)) ", for review",

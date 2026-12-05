@@ -1,3 +1,27 @@
+# pdmS7 0.74.1
+
+- **Manual and automatic calibration in one log.** The rest of the third step of
+  `catchment-layout-design.md`.
+  - `site.yml` takes `calibration_mode: auto`, `manual` or `both` (default `auto`). The key is
+    not `calibration:`, which is the calibration window.
+  - `manual`: `calibrate_site()` starts the project in `4_calibration`, registers the data
+    with the mask and decisions it would search with, selects the standard structure and
+    stops, writing a `4_calibration` that says to calibrate by hand. No search runs.
+  - `both`: the search, as `auto`, then the report's next steps point to the app to refine
+    the candidate.
+  - `calibration_app("My_River")` takes a catchment's folder or its `site.yml` and opens
+    `4_calibration/project`, so trials by hand go in the same log as the search. Each trial
+    starts from the candidate when there is one, not from the latest run.
+  - After work in the app, `calibrate_site()` again validates the candidate proposed there and
+    rewrites `4_calibration`, with no new search. With no candidate it leaves the project as
+    it is. `diagnose_site()` and `input_uncertainty()` stop until there is a candidate, naming
+    the app.
+  - `calibrate_site.R` stops after `calibrate_site()` when there is no candidate, pointing to
+    the app.
+- **One limit.** A project with trials but no candidate, switched to `auto` or `both`, is
+  moved aside as `_unfinished_<time>` and the search starts afresh, as `calibrate_project()`
+  has always done. Propose a candidate first to keep building on the trials.
+
 # pdmS7 0.74.0
 
 - **Calibration as functions, one a module.** The third step of `catchment-layout-design.md`,

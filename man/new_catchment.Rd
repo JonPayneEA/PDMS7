@@ -18,7 +18,8 @@ The folder, invisibly.
 Makes the folder every module of a catchment works in: \verb{data/} for the inputs, \code{rain.yml}
 for the rain comparison (\code{\link[=compare_rain]{compare_rain()}}, the \verb{1_rain} module), \code{rating.yml} for the
 rating's review (\code{\link[=review_rating]{review_rating()}}, \verb{2_rating}) and \code{site.yml} for the calibration
-(\code{calibrate_site.R}), each from its template. Each module writes its own
+(\code{\link[=check_record]{check_record()}}, \code{\link[=calibrate_site]{calibrate_site()}}, \code{\link[=diagnose_site]{diagnose_site()}} and \code{\link[=input_uncertainty]{input_uncertainty()}},
+\verb{3_checks} to \verb{6_uncertainty}), each from its template. Each module writes its own
 numbered folder beside them when it runs, and \code{\link[=catchment_status]{catchment_status()}} writes \code{index.md}, which
 says what has been run and what is out of date. Existing files are never overwritten.
 }
@@ -38,6 +39,7 @@ it, with no rain of its own: it takes the rain \verb{1_rain} recommends.
 new_catchment("My_River", practice = TRUE)
 review_rating("My_River")         # the rating, into My_River/2_rating
 compare_rain("My_River")          # the rain comparison, into My_River/1_rain
+check_record("My_River")          # the record checked, into My_River/3_checks
 catchment_status("My_River")      # what has been run
 }\if{html}{\out{</div>}}
 }

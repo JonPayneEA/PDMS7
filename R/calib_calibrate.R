@@ -132,16 +132,24 @@ calibrate_site <- function(settings) {
                  ""
                }),
        "")
-  calibrate_project(project, forcing, flow, area, s$calibration, s$validation,
-                    structure = start, mask = cal_mask, peak_tolerance = peak_tolerance,
-                    decisions = scoring$decisions, stages = stages,
-                    recommend = plan$recommend, overrides = overrides, starts = plan$starts,
-                    seed = 1L, control = list(maxit = plan$budget), method = "dds",
-                    catchment = s$name, gauge = as.character(s$gauge %||% ""),
-                    owner = s$owner, steward = s$steward,
-                    report = TRUE, wettest_years = 0, thresholds = s$thresholds,
-                    highest_gauged_m3s = s$highest_gauged_m3s,
-                    reasoning = paste("calibrate_site(), settings", basename(s$file)))
+  # The data registered with the mask, the peak tolerance and the decisions, so every trial,
+  # automatic or by hand, scores alike and the log records them.
+  registration <- list(mask = cal_mask, peak_tolerance = peak_tolerance,
+                       decisions = scoring$decisions, wettest_years = 0,
+                       thresholds = s$thresholds, highest_gauged_m3s = s$highest_gauged_m3s,
+                       reasoning = paste("calibrate_site(), settings", basename(s$file)))
+  if (s$calibration_mode == "manual" && !.calib_has_candidate(project)) {
+    return(.calib_manual(s, project, forcing, flow, start, registration, report, title,
+                         folder))
+  }
+  do.call(calibrate_project, c(
+    list(project, forcing, flow, area, s$calibration, s$validation,
+         structure = start, stages = stages,
+         recommend = plan$recommend, overrides = overrides, starts = plan$starts,
+         seed = 1L, control = list(maxit = plan$budget), method = "dds",
+         catchment = s$name, gauge = as.character(s$gauge %||% ""),
+         owner = s$owner, steward = s$steward, report = TRUE),
+    registration))
   p <- .calib_project(s)
   result <- p$result
   model <- p$model
@@ -191,11 +199,19 @@ calibrate_site <- function(settings) {
     note(paste("No PDM for PCs file:", conditionMessage(e)), "")
     FALSE
   })
+  app <- sprintf("calibration_app(\"%s\")", s$home)
   note("## Next", "",
        "1. Read the report in 4_calibration/project/report/.",
-       "2. diagnose_site() draws the diagnostics; input_uncertainty() tests the inputs.",
-       sprintf("3. Look at the largest floods with calibration_app(\"%s\"), Events tab.",
-               project),
+       if (s$calibration_mode == "auto") {
+         sprintf("2. Look at the largest floods with %s, Events tab.", app)
+       } else {
+         c(sprintf(paste("2. Refine the candidate by hand with %s: each trial starts from the",
+                         "candidate and is logged beside the search. Propose the better one as"),
+                   app),
+           paste("   the candidate, then run calibrate_site() again to validate it and update",
+                 "this module."))
+       },
+       "3. diagnose_site() draws the diagnostics; input_uncertainty() tests the inputs.",
        "4. Sign-off is the steward's decision: sign_off_project() once the report is read.")
 
   headline <- sprintf("%s/%s/%s; NSE calibration %.2f, validation %.2f",
@@ -204,6 +220,7 @@ calibrate_site <- function(settings) {
   handoff <- .calib_finish(
     s, "4_calibration", "calibrate_site", headline,
     list(project = "project",
+         calibration_mode = s$calibration_mode,
          candidate = result$candidate,
          structure = list(recharge = config$recharge$type,
                           distribution = config$distribution$type,
@@ -220,6 +237,60 @@ calibrate_site <- function(settings) {
   invisible(structure(list(settings = s, project = project, result = result, model = model,
                            config = config, mask = cal_mask, peak_tolerance = peak_tolerance,
                            review = review, handoff = handoff, folder = folder),
+                      class = "pdm_site_calibration"))
+}
+
+# Whether a calibration project exists in the folder and has a candidate.
+.calib_has_candidate <- function(project) {
+  file.exists(file.path(project, .marker)) &&
+    !is.na(read_projects(project)$candidate)
+}
+
+# calibration_mode: manual, before a candidate exists. The project started, the data registered
+# as the search would register them and the starting structure selected, then 4_calibration
+# written to say so: ready for calibration_app(). A project already started is left as it is.
+.calib_manual <- function(s, project, forcing, flow, start, registration, report, title,
+                          folder) {
+  say <- .calib_say
+  note <- report$note
+  if (!file.exists(file.path(project, .marker))) {
+    start_calibration_project(project, s$name, as.character(s$gauge %||% ""),
+                              "PDM calibration", s$area_km2, s$owner, s$steward)
+    do.call(register_data, c(list(project, forcing, flow, calibration = s$calibration,
+                                  validation = s$validation),
+                             registration))
+    select_structure(project, start, paste("The standard preset at the data's step, to start",
+                                           "calibration by hand (calibration_mode: manual)."))
+  }
+  entries <- .read_entries(.project_path(project))
+  trials <- sum(vapply(entries, function(e) e$type %in% c("trial", "auto_calibration"),
+                       logical(1)))
+  app <- sprintf("calibration_app(\"%s\")", s$home)
+  say("   calibration_mode is manual: the data are registered in %s, with no search.", project)
+  say("   Calibrate by hand with %s; propose a candidate there, then run calibrate_site() again.",
+      app)
+  note("## 4. Calibration by hand", "",
+       paste("calibration_mode is manual: the data are registered in the project, with the mask",
+             "and the peak tolerance above, and the standard structure selected to start from.",
+             "Nothing has been searched."),
+       sprintf("- Trials logged so far: %d. No candidate has been proposed yet.", trials), "",
+       "## Next", "",
+       sprintf(paste("1. Open %s. Each trial is logged with its reasoning in",
+                     "4_calibration/project, the one log for this site."), app),
+       "2. Propose the best run as the candidate (History tab).",
+       "3. Run calibrate_site() again: it validates the candidate, builds the report and",
+       "   brings this module up to date, so diagnose_site() and input_uncertainty() can run.")
+  handoff <- .calib_finish(
+    s, "4_calibration", "calibrate_site",
+    sprintf("registered for calibration by hand; %d trials, no candidate yet", trials),
+    list(project = "project", calibration_mode = "manual", candidate = NULL,
+         trials = trials, masked_share = registration$mask$share,
+         peak_tolerance = s$peak_tolerance_reason),
+    report, title, read = "3_checks")
+  invisible(structure(list(settings = s, project = project, result = NULL, model = NULL,
+                           config = NULL, mask = registration$mask,
+                           peak_tolerance = registration$peak_tolerance, review = NULL,
+                           handoff = handoff, folder = folder),
                       class = "pdm_site_calibration"))
 }
 

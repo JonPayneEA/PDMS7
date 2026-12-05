@@ -327,6 +327,12 @@ file.edit(file.path(settings$output, "4_calibration", "summary.md"))
 # and parameters that ended at the edge of their search.
 review_calibration(file.path(settings$output, "4_calibration", "project"))
 
+# To refine the candidate by hand, open the same project in the app: each trial starts from
+# the candidate and goes in the one log beside the search. calibration_mode: manual skips the
+# search altogether; both runs it and says to refine. Propose the better run as the candidate
+# (History tab), then calibrate_site() again validates it and brings 4_calibration up to date.
+if (interactive()) calibration_app(settings$home)
+
 
 # ============================================================================================
 # PART 3. basin.yml AND calibrate_batch()
