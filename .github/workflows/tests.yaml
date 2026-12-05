@@ -5,7 +5,9 @@
 # Speed. Ubuntu 24.04, not ubuntu-latest: Posit Package Manager serves ready-built packages
 # for 24.04, and none yet for 26.04, where every dependency was compiled (about 14 minutes a
 # run). A run on master after each merge saves the package cache where every pull request can
-# read it; a cache saved inside one pull request is not readable from another.
+# read it; a cache saved inside one pull request is not readable from another. renv is off
+# here: the project's .Rprofile would start it, and it would point R at renv.lock's CRAN
+# mirror, which serves source only, so every package would be compiled even on 24.04.
 name: tests
 on:
   pull_request:
@@ -24,6 +26,7 @@ jobs:
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       NOT_CRAN: "false"
+      RENV_CONFIG_AUTOLOADER_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-r@v2
