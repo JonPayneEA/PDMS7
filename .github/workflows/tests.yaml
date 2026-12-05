@@ -1,9 +1,16 @@
 # Light checks for an experimental package: the test suite on one platform, on each pull
 # request. No R CMD check, articles, coverage or lint; the full checks run by hand
 # (full-checks.yaml).
+#
+# Speed. Ubuntu 24.04, not ubuntu-latest: Posit Package Manager serves ready-built packages
+# for 24.04, and none yet for 26.04, where every dependency was compiled (about 14 minutes a
+# run). A run on master after each merge saves the package cache where every pull request can
+# read it; a cache saved inside one pull request is not readable from another.
 name: tests
 on:
   pull_request:
+  push:
+    branches: [master]
   workflow_dispatch:
 permissions:
   contents: read
@@ -12,7 +19,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
