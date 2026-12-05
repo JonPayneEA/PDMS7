@@ -75,6 +75,11 @@
 #' from `1_rain` beside it, once the comparison has run there. Settings read again in R take
 #' their rain from the comparison afresh.
 #'
+#' In a catchment's folder, `2_rating/handoff.yml` beside `site.yml` ([review_rating()])
+#' gives `highest_gauged_m3s` when the file does not, and, when there is no rain comparison,
+#' the rating's band for the peak tolerance and the flow off the curve to leave out. With a
+#' rain comparison, those two come from its hand-off, which carries the rating's on.
+#'
 #' @param x The path to a settings file, or settings already read (checked again, so changes
 #'   made in R are checked too).
 #' @return A list of class `pdm_site_settings`: `name`, `gauge`, `area_km2`, `step_hours`,
@@ -88,7 +93,10 @@
 #'   that effort thorough runs), `owner`, `steward`, `rain_comparison` (the rain comparison's
 #'   folder, or `NULL`), `calibration_inputs` (what [read_calibration_inputs()] read there, its
 #'   warnings included, or `NULL`), `rain_from_comparison` and `rain_error_from_comparison`
-#'   (whether the rain and its error came from there), `forecast_use` (`"stage"`,
+#'   (whether the rain and its error came from there), `rating_review` (what
+#'   `2_rating/handoff.yml` beside the file holds, read back, or `NULL`), `rating_mask` (its
+#'   flow off the curve, used when there is no rain comparison), `highest_gauged_from_rating`
+#'   (whether `highest_gauged_m3s` came from there), `forecast_use` (`"stage"`,
 #'   `"hydrodynamic_rated"` or `"hydrodynamic_own"`), and `file` and `home`, where the
 #'   settings came from.
 #' @export
@@ -214,7 +222,24 @@ read_site_settings <- function(x) {
   s$calibration_inputs <- inputs
   s$rain_from_comparison <- isTRUE(s$rain_from_comparison) && !is.null(inputs)
   s$rain_error_from_comparison <- isTRUE(s$rain_error_from_comparison) && !is.null(inputs)
-  s <- .scoring_settings(s, inputs, fail)
+  # In a catchment's folder, the rating module's hand-off beside site.yml (review_rating()):
+  # the highest flow gauged, unless given; and, when the rain comparison gives none, the
+  # rating's band and the flow off the curve to leave out.
+  rating <- tryCatch(.rating_read_handoff(file.path(home, "2_rating")),
+                     error = function(e) {
+                       fail("2_rating/handoff.yml beside site.yml cannot be read: ",
+                            conditionMessage(e), ".")
+                       NULL
+                     })
+  s["rating_review"] <- list(rating)
+  if (is.null(s$highest_gauged_m3s) && is.numeric(rating$handoff$gauged$highest_m3s)) {
+    s$highest_gauged_m3s <- rating$handoff$gauged$highest_m3s
+    s$highest_gauged_from_rating <- TRUE
+  }
+  s$highest_gauged_from_rating <- isTRUE(s$highest_gauged_from_rating)
+  s$rating_mask <- if (is.null(inputs)) rating$mask
+  s <- .scoring_settings(s, inputs, fail, band = rating$rating_band,
+                         band_source = rating$rating_band_source)
   rain <- s$rain
   if (!is.null(rain) && !is.list(rain)) rain <- list(rain = rain)
   if (!length(rain)) {
@@ -372,8 +397,9 @@ read_site_settings <- function(x) {
   s["rating_band"] <- list(band)
   s["rating_band_source"] <- list(if (!is.null(band)) band_source)
   if (s$peak_tolerance_factor > 0 && is.null(s[["rating_band"]])) {
-    fail("peak_tolerance needs the rating's band, from the rain comparison (rain_comparison:, ",
-         "run with gaugings), and there is none: set peak_tolerance: 0, or give the gaugings.")
+    fail("peak_tolerance needs the rating's band, from the rating review (2_rating, run with ",
+         "gaugings) or the rain comparison, and there is none: set peak_tolerance: 0, or give ",
+         "the gaugings.")
   }
   # The mask: periods given by hand, quality codes if asked, and the rain comparison's periods.
   s$mask_quality <- as.character(unlist(s$mask_quality))
@@ -522,7 +548,7 @@ scoring_inputs <- function(settings, time, calibration, quality = NULL) {
     time >= as.POSIXct(calibration[1], tz = "UTC") &
       time <= as.POSIXct(calibration[2], tz = "UTC")
   }
-  periods <- rbind(s$mask_periods, s$calibration_inputs$mask)
+  periods <- rbind(s$mask_periods, s$calibration_inputs$mask, s$rating_mask)
   mask <- calibration_mask(time, periods = periods, quality = quality,
                            mask_quality = s$mask_quality, within = in_calibration)
   fc <- s[["rainfall_factor", exact = TRUE]]
@@ -614,6 +640,9 @@ print.pdm_site_settings <- function(x, ...) {
   masks <- c(if (length(x$mask_periods)) sprintf("%d periods given", nrow(x$mask_periods)),
              if (length(x$calibration_inputs$mask)) {
                sprintf("%d from the rain comparison", nrow(x$calibration_inputs$mask))
+             },
+             if (length(x$rating_mask)) {
+               sprintf("%d from the rating review", nrow(x$rating_mask))
              },
              if (length(x$mask_quality)) paste("quality", paste(x$mask_quality, collapse = ", ")))
   if (length(masks)) cat("  Left out:     ", paste(masks, collapse = "; "), "\n", sep = "")

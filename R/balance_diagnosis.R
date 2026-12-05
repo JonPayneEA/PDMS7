@@ -382,8 +382,11 @@ fc_range <- function(diagnosis) {
               bankfull_peaks = NA_integer_, share_raised = NA_real_, share_lowered = NA_real_,
               dry_rise_months = character(0), winter_rise_months = character(0),
               stage_uncertainty_m = NA_real_,
-              top_flow = NA_real_)
-  if (is.null(rc)) return(out)
+              top_flow = NA_real_, unknown_periods = NA_integer_)
+  # A summary already made (by the rating module, read back from 2_rating/handoff.yml) is
+  # taken as it is.
+  if (inherits(rc, "pdm_record_summary")) return(rc)
+  if (is.null(rc)) return(structure(out, class = "pdm_record_summary"))
   .check(is.list(rc) && !is.null(rc$revisions) && !is.null(rc$periods),
          "record_check must be the output of reach.rate::check_flow_record()")
   out$revisions <- rc$revisions$time
@@ -423,7 +426,20 @@ fc_range <- function(diagnosis) {
     out$dry_rise_months <- rising[summer]
     out$winter_rise_months <- rising[!summer]
   }
-  out
+  out$unknown_periods <- .unknown_periods(rc)
+  structure(out, class = "pdm_record_summary")
+}
+
+# How many of a record check's assessed periods fit no rating in the export (departing from
+# every known rating for more than its known_fit_share of their steps, 0.05 by default); NA
+# when the export was not given. A summary made already carries its own count.
+.unknown_periods <- function(rc) {
+  if (inherits(rc, "pdm_record_summary")) return(rc$unknown_periods)
+  if (is.null(rc$periods$known_departing_share)) return(NA_integer_)
+  fit_share <- rc$settings$known_fit_share
+  if (is.null(fit_share)) fit_share <- 0.05
+  p <- rc$periods[rc$periods$assessed %in% TRUE, , drop = FALSE]
+  sum(!(p$known_departing_share <= fit_share), na.rm = TRUE)
 }
 
 .diagnosis_floods <- function(floods, rain, time, top_flow) {

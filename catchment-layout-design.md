@@ -139,6 +139,14 @@ rating method; pdmS7 lays out the folder and passes the results on. It holds wha
 running the checks itself. When it does not exist, the diagnosis says the rating was not
 reviewed, and that `review_rating()` would test it.
 
+Built in 0.73.0. Two details settled in the building:
+
+- The dry-weather check needs rain, and `2_rating` cannot wait for `1_rain`, which reads it.
+  `rating.yml` names a rain file of its own (`rain_file`); left out, the check is left out.
+- The balance on the candidate's flow is a balance, so it stays in `1_rain`
+  (`tables/balance_with_candidate.csv`). `2_rating` hands on the candidate's flow
+  (`series/candidate_flow.csv`), averaged onto the rain module's step where that is longer.
+
 ### 4_calibration: manual and automatic in one log
 
 The folder is the calibration log project itself, so there is one log a site, whoever calibrates.

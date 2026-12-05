@@ -3,8 +3,10 @@
 # package, installed or loaded, so the check does not depend on the source being kept.
 rain_code <- function() {
   ns <- asNamespace("pdmS7")
-  stages <- grep("^\\.rain_stage_(data|checks|decide|report|settings_used)$",
-                 ls(ns, all.names = TRUE), value = TRUE)
+  # The rating's part, run by the decide stage for rain.yml's rating settings, is the rating
+  # module's core.
+  stages <- c(grep("^\\.rain_stage_(data|checks|decide|report|settings_used)$",
+                   ls(ns, all.names = TRUE), value = TRUE), ".rating_core")
   c(readLines(system.file("scripts", "compare_rain.R", package = "pdmS7")),
     unlist(lapply(stages, function(s) deparse(get(s, envir = ns), width.cutoff = 500L))))
 }

@@ -137,3 +137,79 @@ test_that("the practice catchment's faults are found", {
   expect_false(any(grepl("a excess", w, fixed = TRUE)))
   expect_true(any(grepl("an excess|a deficit", w)))
 })
+
+# The rating module's hand-off, by hand, beside the rain module: hourly, the rating's limbs
+# with the top one 12% off and 15 gaugings over it, the candidate's flow at `share` of the
+# archived flow, and one period off the curve.
+fake_rating_handoff <- function(folder, share = 0.8) {
+  module <- file.path(folder, "2_rating")
+  dir.create(file.path(module, "series"), recursive = TRUE)
+  flow <- data.table::fread(file.path(folder, "data", "flow.csv"))
+  flow$value <- share * flow$value
+  data.table::fwrite(flow, file.path(module, "series", "candidate_flow.csv"))
+  yaml::write_yaml(list(
+    module = .module_record("2_rating", "fit a candidate rating"),
+    step_hours = 1,
+    record = list(off_curve_share = 0.01, above_top_share = 0.02, unknown_periods = 0L),
+    gaugings_vs_rating = list(
+      list(limb = 1L, lower_level = 0, upper_level = 1, n_gaugings = 20L,
+           median_residual_pct = 1, share_within_tol = 0.95),
+      list(limb = 2L, lower_level = 1, upper_level = 999, n_gaugings = 15L,
+           median_residual_pct = 12, share_within_tol = 0.4)),
+    candidate = list(fitted = TRUE, flow_file = "series/candidate_flow.csv",
+                     band_label = "sampling only"),
+    rating_band = list(source = "by hand", q = c(1, 10), lower = c(-0.1, -0.2),
+                       upper = c(0.1, 0.2)),
+    mask = list(list(from = "2020-02-01 00:00", to = "2020-02-01 06:00",
+                     reason = "flow off the applied rating"))),
+    file.path(module, "handoff.yml"))
+  module
+}
+
+# Guards: the rain module reads 2_rating: the gaugings in the follow-up, the balance on the
+# candidate's flow, the mask and the band handed on, and 1_rain out of date when 2_rating is
+# run again
+test_that("the rain module reads the rating module's hand-off", {
+  site <- twin_gauge_site()
+  fake_rating_handoff(site$folder)
+  utils::capture.output(x <- suppressWarnings(compare_rain(site$settings, report = FALSE)))
+  # The top limb 12% off with 15 gaugings: a candidate, as the rating module said.
+  expect_identical(x$follow_up$verdict, "fit a candidate rating")
+  expect_true(any(grepl("^limb 2", x$follow_up$findings$finding)))
+  # The balance on the candidate's flow is worked out beside the archived. A quarter of a year
+  # holds no complete year, so neither is judged.
+  both <- utils::read.csv(file.path(x$folder, "tables", "balance_with_candidate.csv"))
+  expect_identical(both$flow, c("archived", "candidate rating"))
+  expect_identical(both$kind, c("not assessed", "not assessed"))
+  # The mask and the band go on to calibration.
+  h <- read_calibration_inputs(x$folder)
+  expect_true("flow off the applied rating" %in% h$mask$reason)
+  expect_identical(h$rating_band$q, c(1, 10))
+  expect_identical(h$rating_band_source, "by hand")
+  expect_identical(names(yaml::read_yaml(file.path(x$folder, "handoff.yml"))$module$read),
+                   "2_rating")
+  # The rating reviewed again: 1_rain is out of date.
+  cat("# reviewed again\n", file = file.path(site$folder, "2_rating", "handoff.yml"),
+      append = TRUE)
+  status <- catchment_status(site$folder, write = FALSE)
+  expect_identical(status$status[1], "out of date: 2_rating run again since")
+})
+
+# Guards: rain.yml's rating settings, kept for one release, review the rating into 2_rating
+test_that("rain.yml's rating settings review the rating into 2_rating, with a message", {
+  site <- twin_gauge_site()
+  s <- site$settings
+  s$stage_file <- "stage.csv"
+  s$candidate_boot <- 0
+  expect_message(utils::capture.output(x <- suppressWarnings(compare_rain(s, report = FALSE))),
+                 "belong in rating.yml")
+  h <- yaml::read_yaml(file.path(site$folder, "2_rating", "handoff.yml"))
+  # Hourly data: the record check needs 15 minutes, so it is skipped and said so, and with it
+  # the gaugings, as in 0.72.0.
+  expect_match(h$record_skipped, "it needs 15-minute data")
+  expect_identical(h$follow_up$verdict, "no rating work needed")
+  expect_false(h$candidate$fitted)
+  expect_identical(names(yaml::read_yaml(file.path(x$folder, "handoff.yml"))$module$read),
+                   "2_rating")
+  expect_identical(catchment_status(site$folder, write = FALSE)$status[1:2], c("ok", "ok"))
+})

@@ -17,9 +17,11 @@ rating_follow_up(
 )
 }
 \arguments{
-\item{diagnosis}{The output of \code{\link[=balance_diagnosis]{balance_diagnosis()}}.}
+\item{diagnosis}{The output of \code{\link[=balance_diagnosis]{balance_diagnosis()}}, or \code{NULL} to judge the rating on the
+record and the gaugings alone, as \code{\link[=review_rating]{review_rating()}} does: the balance row is left out.}
 
-\item{record_check}{The output of \code{reach.rate::check_flow_record()}, or \code{NULL}.}
+\item{record_check}{The output of \code{reach.rate::check_flow_record()}, its summary as
+\code{\link[=review_rating]{review_rating()}} hands it on, or \code{NULL}.}
 
 \item{gaugings}{The gaugings against the rating in force, limb by limb: the \code{limbs} table of
 \code{reach.rate::compare_gaugings_to_rating()}, or \code{NULL}.}

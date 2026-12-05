@@ -1,3 +1,33 @@
+# pdmS7 0.73.0
+
+- **The rating module, `2_rating`.** The second step of `catchment-layout-design.md`.
+  - `review_rating("My_River")` reads `rating.yml` (`read_rating_settings()`) and reviews the
+    flow station's rating: the flow record checked with reach.rate, the gaugings against the
+    rating in force, whether the rating needs more work, and a candidate rating with its band
+    when the gaugings call for one. It writes `2_rating` in the shape every module shares, with
+    the candidate's flow in `series/` and its files in `candidate_rating/`.
+  - `2_rating/handoff.yml` carries what the later modules read: the record check's findings,
+    the gaugings limb by limb, the highest flow gauged, the candidate's band, the flow off the
+    curve, the verdict and the warnings.
+  - `compare_rain()` reads that hand-off for its water balance, the balance on the candidate's
+    flow and the follow-up, and records it read `2_rating`, so a rating reviewed again marks
+    `1_rain` out of date in `index.md`. A 15-minute rating feeds an hourly rain module: its
+    series are averaged onto the hour.
+  - Calibration reads it too, beside `site.yml`: `highest_gauged_m3s` when the file does not
+    give one, and, with no rain comparison, the rating's band and the flow off the curve.
+  - `rating_follow_up()` takes `diagnosis = NULL` and judges the record and the gaugings alone.
+    It and `balance_diagnosis()` take the record check's summary, as the hand-off holds it, in
+    place of reach.rate's full check.
+- **`rain.yml` still takes the rating's settings, until 0.74.0.** Given them, `compare_rain()`
+  says they belong in `rating.yml` and reviews the rating into `2_rating` beside `1_rain`. On a
+  15-minute practice site every table matches 0.72.0's byte for byte; the rating's tables are
+  in `2_rating/tables/`, the candidate in `2_rating/candidate_rating/`, and
+  `balance_with_candidate.csv` in `1_rain/tables/`. The template `rain.yml` no longer lists
+  them.
+- `new_catchment()` writes `rating.yml`. With `practice = TRUE` it writes 15-minute rating data
+  as well: `stage.csv`, `flow_15min.csv`, `gaugings.csv` and `ratings.csv`, the gaugings above
+  0.8 m up to 12% above the rating in force.
+
 # pdmS7 0.72.0
 
 - **One folder a catchment, one folder a module.** The first step of the agreed design in

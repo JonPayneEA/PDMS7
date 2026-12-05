@@ -62,8 +62,9 @@
 #' Set up a catchment's folder
 #'
 #' Makes the folder every module of a catchment works in: `data/` for the inputs, `rain.yml`
-#' for the rain comparison ([compare_rain()], the `1_rain` module) and `site.yml` for the
-#' calibration (`calibrate_site.R`), each from its template. Each module writes its own
+#' for the rain comparison ([compare_rain()], the `1_rain` module), `rating.yml` for the
+#' rating's review ([review_rating()], `2_rating`) and `site.yml` for the calibration
+#' (`calibrate_site.R`), each from its template. Each module writes its own
 #' numbered folder beside them when it runs, and [catchment_status()] writes `index.md`, which
 #' says what has been run and what is out of date. Existing files are never overwritten.
 #'
@@ -73,12 +74,15 @@
 #'
 #' With `practice = TRUE` the folder is ready to run at once, on the practice catchment of
 #' [new_rain_site()]: two years of hourly made-up data and four gauges, Hill Farm's clock three
-#' hours late and Church Green's funnel blocked from October to December 2011. `site.yml` is
-#' filled in for it, with no rain of its own: it takes the rain `1_rain` recommends.
+#' hours late and Church Green's funnel blocked from October to December 2011. Its rating data
+#' are at 15 minutes (`stage.csv`, `flow_15min.csv`, `gaugings.csv` and `ratings.csv`), with
+#' the gaugings above 0.8 m up to 12% above the rating in force. `site.yml` is filled in for
+#' it, with no rain of its own: it takes the rain `1_rain` recommends.
 #'
 #' ```r
 #' library(pdmS7)
 #' new_catchment("My_River", practice = TRUE)
+#' review_rating("My_River")         # the rating, into My_River/2_rating
 #' compare_rain("My_River")          # the rain comparison, into My_River/1_rain
 #' catchment_status("My_River")      # what has been run
 #' ```
@@ -104,6 +108,13 @@ new_catchment <- function(folder, practice = FALSE) {
   } else {
     writeLines(.catchment_site_yml(practice), site_file)
   }
+  rating_file <- file.path(folder, "rating.yml")
+  if (file.exists(rating_file)) {
+    kept <- c(kept, rating_file)
+  } else {
+    writeLines(.catchment_rating_yml(practice), rating_file)
+  }
+  if (practice) kept <- c(kept, .write_rating_practice(file.path(folder, "data")))
   if (length(kept)) {
     message("Kept as they were (new_catchment() never overwrites): ",
             paste(basename(kept), collapse = ", "))
@@ -114,6 +125,7 @@ new_catchment <- function(folder, practice = FALSE) {
                    " (README.txt there says what).\n",
                    "  2. Fill in section 1 of rain.yml, and of site.yml to calibrate.\n")
           },
+          "  review_rating(\"", folder, "\")\n",
           "  compare_rain(\"", folder, "\")\n",
           "  catchment_status(\"", folder, "\")")
   invisible(folder)

@@ -16,8 +16,9 @@ The folder, invisibly.
 }
 \description{
 Makes the folder every module of a catchment works in: \verb{data/} for the inputs, \code{rain.yml}
-for the rain comparison (\code{\link[=compare_rain]{compare_rain()}}, the \verb{1_rain} module) and \code{site.yml} for the
-calibration (\code{calibrate_site.R}), each from its template. Each module writes its own
+for the rain comparison (\code{\link[=compare_rain]{compare_rain()}}, the \verb{1_rain} module), \code{rating.yml} for the
+rating's review (\code{\link[=review_rating]{review_rating()}}, \verb{2_rating}) and \code{site.yml} for the calibration
+(\code{calibrate_site.R}), each from its template. Each module writes its own
 numbered folder beside them when it runs, and \code{\link[=catchment_status]{catchment_status()}} writes \code{index.md}, which
 says what has been run and what is out of date. Existing files are never overwritten.
 }
@@ -28,11 +29,14 @@ A module's folder always has the same shape: \code{report.html} and \code{summar
 
 With \code{practice = TRUE} the folder is ready to run at once, on the practice catchment of
 \code{\link[=new_rain_site]{new_rain_site()}}: two years of hourly made-up data and four gauges, Hill Farm's clock three
-hours late and Church Green's funnel blocked from October to December 2011. \code{site.yml} is
-filled in for it, with no rain of its own: it takes the rain \verb{1_rain} recommends.
+hours late and Church Green's funnel blocked from October to December 2011. Its rating data
+are at 15 minutes (\code{stage.csv}, \code{flow_15min.csv}, \code{gaugings.csv} and \code{ratings.csv}), with
+the gaugings above 0.8 m up to 12\% above the rating in force. \code{site.yml} is filled in for
+it, with no rain of its own: it takes the rain \verb{1_rain} recommends.
 
 \if{html}{\out{<div class="sourceCode r">}}\preformatted{library(pdmS7)
 new_catchment("My_River", practice = TRUE)
+review_rating("My_River")         # the rating, into My_River/2_rating
 compare_rain("My_River")          # the rain comparison, into My_River/1_rain
 catchment_status("My_River")      # what has been run
 }\if{html}{\out{</div>}}

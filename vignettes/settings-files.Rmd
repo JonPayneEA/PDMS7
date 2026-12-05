@@ -254,13 +254,29 @@ file names from `data_folder`.
 | `long_term_average` | `lta_rain_file`, `lta_correction`, `correction_from`, `correction_to` | a long-term average grid, and correcting the gauges to it |
 | `radar` | `radar_folder`, `radar_pattern`, `radar_scan_only`, `radar_processed_folder`, `radar_polygon_id` | H19 radar, from the daily files or the yearly extracts |
 | `other_rain` | `other_rain_files` | series built elsewhere, to compare as well |
-| `rating` | `stage_file`, `flow_station_wiski`, `top_stage_m`, `bankfull_stage_m`, `stage_uncertainty_m`, `gaugings_file`, `gauging_station_id`, `ratings_file`, `rating_station_id`, `dry_hours`, `dry_rain_mm` | the rating's part in a balance that does not close |
-| `rating_candidate` | `candidate_rating`, `candidate_boot`, `gauging_uncertainty`, `gauging_group` | a candidate rating from the gaugings, for the hydrometry team |
 | `events` | `event_max_response_h`, `event_independent`, `missed_share`, `missed_min_mm` | the events scored, and when a series missed one |
+
+The rating's settings are in `rating.yml` now (below). `rain.yml` still takes them until
+pdmS7 0.74.0, and then reviews the rating into `2_rating` itself, with a message.
 
 Two settings stop a first run early, on purpose. An empty `gauge_ids` lists the gauges near
 the catchment, with a map. `radar_scan_only: true` lists the radar files' layouts.
 [compare_rain()] then returns that list rather than a comparison.
+
+### rating.yml
+
+[review_rating()] reads it, beside `rain.yml` in a catchment's folder (see [new_catchment()]),
+and writes `2_rating`. The rain comparison reads `2_rating/handoff.yml` for its water balance,
+and calibration for the highest flow gauged, the rating's band and the flow off the curve. Each
+input left out leaves its check out.
+
+| Group | Keys | What for |
+|---|---|---|
+| `files` | `data_folder`, `output_folder`, `flow_file`, `step_hours`, `period_from`, `period_to` | the 15-minute flow, and where the results go |
+| `stage` | `stage_file`, `flow_station_wiski`, `top_stage_m`, `bankfull_stage_m`, `stage_uncertainty_m` | the stage, to read the applied rating back from the record |
+| `gaugings` | `gaugings_file`, `gauging_station_id`, `ratings_file`, `rating_station_id` | the gaugings, and the operational ratings to test against them |
+| `dry_weather` | `rain_file`, `dry_hours`, `dry_rain_mm` | stage rising in dry weather (weed) |
+| `candidate` | `candidate_rating`, `candidate_boot`, `gauging_uncertainty`, `gauging_group` | a candidate rating from the gaugings, for the hydrometry team |
 
 ### site.yml
 

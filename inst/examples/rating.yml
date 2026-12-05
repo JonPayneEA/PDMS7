@@ -1,0 +1,59 @@
+# Settings for reviewing a flow station's rating: review_rating("My_River") reads this file,
+# rating.yml in the catchment's folder, and writes 2_rating/. Read with
+# read_rating_settings(). Times in UTC; stage in metres.
+#
+# With 15-minute stage at the flow station, the reach.rate package reads the applied rating
+# back from the stage and flow and checks it: revisions, flow off the curve, flow above the
+# top of the rating and above bankfull, the flow a stage error makes, stage rising in dry
+# weather. With the gaugings and the operational ratings export too, the rating in force is
+# tested against the gaugings, and a candidate rating may be fitted from them. Each input
+# left null leaves its check out, and the report says so.
+#
+# The rain module (1_rain) and calibration read 2_rating/handoff.yml: the rating's band, the
+# flow off the curve to leave out, and whether the rating needs work.
+
+# Where the files are. Folders are relative to this file; file names are in data_folder.
+files:
+  data_folder: data
+  output_folder: 2_rating
+  flow_file: flow.csv       # flow, m3/s: time and value (and quality)
+  step_hours: 0.25          # the record check needs 15-minute data
+  period_from: null         # such as "2015-10-01"; null for the flow's whole record
+  period_to: null
+
+# The stage, read from stage_file, or downloaded there with reach.io when missing and
+# flow_station_wiski is set. With only the WISKI ID, it is kept as stage_<id>.csv.
+stage:
+  stage_file: null          # stage, m, in data_folder: time and value (and quality)
+  flow_station_wiski: null  # the flow station's WISKI ID: stage downloaded if no file
+  top_stage_m: null         # the rating's top: null takes the highest gauging, if given
+  bankfull_stage_m: null    # the stage above which water may bypass the section
+  stage_uncertainty_m: 0.005  # a systematic stage error to test, m
+
+# The gaugings and the ratings: file names in data_folder here; set them to data frames in R
+# instead, after reading this file, if you have them in R already.
+gaugings:
+  gaugings_file: null       # the station's gaugings
+  gauging_station_id: null  # the station's id in the gaugings file, if it holds others
+  ratings_file: null        # the operational ratings export
+  rating_station_id: null   # the station's id in the ratings export (its FFFSLocID)
+
+# Stage rising in dry weather. A step is dry after dry_hours of no more than dry_rain_mm, on
+# rain_file (a catchment rain series in data_folder); null leaves the check out.
+dry_weather:
+  rain_file: null
+  dry_hours: 48
+  dry_rain_mm: 0.5
+
+# A candidate rating fitted from the gaugings, for the hydrometry team to review (never to use
+# in place of the operational one without them). auto fits one when the gaugings call for it;
+# always fits one whenever there are gaugings; never does not.
+# The candidate's band covers the gaugings' sampling and, with gauging_uncertainty, gauging
+# error shared between gaugings (a meter or method reading high or low for all of them), as
+# reach.rate::rating_uncertainty() reports it. null leaves the shared error not assessed.
+# Random error in each gauging is already in the sampling: give only the shared part.
+candidate:
+  candidate_rating: auto
+  candidate_boot: 500       # draws for the candidate's band (100 or more); 0 for none
+  gauging_uncertainty: null # the shared gauging error, a fraction, such as 0.03
+  gauging_group: null       # a gaugings column whose values share an error, such as a method

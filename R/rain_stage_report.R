@@ -607,24 +607,18 @@
          in_summary(report_table(follow_up$findings[, c("status", "check", "finding", "action")],
                                  caption = paste("Whether the rating needs more work: act, ask,",
                                                  "note or fine"))),
-         if (!is.null(candidate)) {
-           report_heading("A candidate rating from the gaugings", 3)
-         },
-         if (!is.null(candidate)) {
-           report_text(sprintf(paste("Fitted from %d gaugings%s, for the hydrometry team to",
-                                     "review: candidate_rating/rating_report.html is the review",
-                                     "page, candidate_rating/export/ the rating itself, and",
-                                     "candidate_vs_in_force.csv the two set side by side. A",
-                                     "water balance alone should not change an operational",
-                                     "rating: this is evidence for the team who own it."),
-                               nrow(gaugings),
-                               if (!is.null(in_force)) {
-                                 sprintf(paste(" with the breakpoints of the rating in force",
-                                               "(%s) that the gaugings span"),
-                                         in_force)
-                               } else {
-                                 ""
-                               }))
+         if (is.null(rating)) {
+           alert(paste("The rating was not reviewed: review_rating() on rating.yml tests it,",
+                       "and the balance here reads what it finds."), FALSE)
+         } else {
+           report_text(sprintf(paste(
+             "The rating module's findings (2_rating/report.html: the flow record checked,",
+             "the gaugings against the rating in force%s) are part of the balance here."),
+             if (isTRUE(rating$handoff$candidate$fitted)) {
+               ", and the candidate rating fitted from them"
+             } else {
+               ""
+             }))
          },
          if (!is.null(candidate_gap)) {
            report_table(rbind(cbind(flow = "archived", diagnosis$gap),
@@ -645,23 +639,12 @@
          },
          if (!is.null(stage_note)) alert(stage_note, FALSE),
          if (!is.null(rating_band_share)) {
-           report_text(sprintf(paste("Its 95%% band, %s, over the record's stage, puts a year's",
-                                     "flow within %+.1f%% to %+.1f%% of the candidate's: now part",
-                                     "of the flow's bound in the diagnosis above. Stage error is",
-                                     "not in it."),
-                               band_label,
+           report_text(sprintf(paste("The candidate rating's 95%% band, %s, over the record's",
+                                     "stage, puts a year's flow within %+.1f%% to %+.1f%% of",
+                                     "the candidate's: part of the flow's bound in the diagnosis",
+                                     "above. Stage error is not in it."),
+                               rating$handoff$candidate$band_label,
                                100 * rating_band_share[1], 100 * rating_band_share[2]))
-         },
-         if (!is.null(structure_range)) {
-           report_text(sprintf(paste("Other reasonable structures (the other objective, a limb",
-                                     "fewer, a breakpoint moved) put the curve %+.1f%% to %+.1f%%",
-                                     "from the candidate over the gauged range: a range, not an",
-                                     "interval (candidate_uncertainty.csv)."),
-                               100 * structure_range[1], 100 * structure_range[2]))
-         },
-         if (length(candidate_note)) report_list(candidate_note),
-         if (is.null(candidate) && follow_up$verdict == "fit a candidate rating") {
-           alert(sprintf("No candidate rating was fitted: %s.", candidate_skip), FALSE)
          },
          report_text("Each suspect leaves its own mark. The rain is set against the spread",
                      "between the catchment averages and gauge under-catch; the rating against",
@@ -670,25 +653,8 @@
                      "dated. No check proves a cause: gauges under-reading and a rating reading",
                      "high at peaks look alike in the events, and a rating reading low at every",
                      "flow looks like a slow loss.")),
-    plot_blocks("candidate_band.png", "The candidate rating, its band, and the rating in force"),
     plot_blocks("balance_years.png", paste("Flow each", year_word, "against Fu's range")),
     plot_blocks("flood_ratio_vs_rain.png", "Event runoff ratios against rain"),
-    if (!is.null(record_check)) {
-      c(list(report_heading("The flow record", 3),
-             report_table(as.data.frame(reach.rate::assessment_checks(
-               record_check$assessment))[, c("check_id", "status", "message")],
-               caption = "The flow record checked with reach.rate")),
-        plot_blocks("record_curves.png", "The rating read back from the record"))
-    } else {
-      list(alert(sprintf("The flow record was not checked: %s.", record_skip), FALSE))
-    },
-    if (!is.null(gaugings_vs_rating)) {
-      list(report_table(gaugings_vs_rating[, c("rating", "limb", "lower_level", "upper_level",
-                                               "n_gaugings", "median_residual_pct",
-                                               "share_within_tol")],
-                        caption = "Gaugings against the rating in force, limb by limb"))
-    },
-
     # What next.
     # What each gauge adds.
     if (!is.null(influence_note)) {
