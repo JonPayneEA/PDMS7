@@ -28,7 +28,8 @@
     gauging_group = NULL)
 }
 
-# The rating's keys that rain.yml still takes, for one release, and hands to the rating module.
+# The rating's keys rain.yml took until 0.74.0; read_rain_settings() refuses them, naming
+# rating.yml.
 .rating_keys_in_rain <- c("stage_file", "flow_station_wiski", "top_stage_m", "bankfull_stage_m",
                           "stage_uncertainty_m", "gaugings_file", "gauging_station_id",
                           "ratings_file", "rating_station_id", "dry_hours", "dry_rain_mm",

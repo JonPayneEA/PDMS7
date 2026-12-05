@@ -155,19 +155,16 @@ print.pdm_radar_layouts <- function(x, ...) {
     "thiessen_weights", "weight_sets", "weights", "xy", "year_start_month"
   ),
   decide = c(
-    "area_km2", "average", "balance", "bankfull_stage_m", "bend_pct", "boundary", "built",
-    "candidate_boot", "candidate_rating", "cell_grid", "clocks", "common", "data_folder",
-    "drop_one_gauge", "dry_hours", "dry_rain_mm", "event_rain", "factor_test", "fit",
-    "flood_median_rain", "flood_table", "floods", "flow", "flow_file", "flow_qc",
-    "flow_station_wiski", "gauge_names", "gauges", "gauging_group", "gauging_station_id",
-    "gauging_uncertainty", "gaugings_file", "grid", "h", "have_positions", "here", "located",
-    "m", "mask", "missed", "missed_all", "missed_matrix", "missed_min_mm", "missed_pct",
-    "missed_share", "missed_share_pct", "missing_pct", "names_r", "near", "output_folder",
-    "pairs_rg", "pe", "period_from", "period_to", "pet_qc", "png_of", "radar_done", "rain",
-    "rain_variogram", "rains", "rating_station_id", "ratings_file", "ratio_spread_of", "report",
-    "response", "say", "skipped", "stage_file", "stage_uncertainty_m", "step_hours",
-    "top_stage_m", "weights", "weights_done", "weights_table", "year_start_month", "year_swing",
-    "year_swing_where", "year_word", "years"
+    "area_km2", "average", "balance", "bend_pct", "boundary", "built", "cell_grid", "clocks",
+    "common", "data_folder", "drop_one_gauge", "event_rain", "factor_test", "fit",
+    "flood_median_rain", "flood_table", "floods", "flow", "flow_file", "flow_qc", "gauge_names",
+    "gauges", "grid", "h", "have_positions", "here", "located", "m", "mask", "missed",
+    "missed_all", "missed_matrix", "missed_min_mm", "missed_pct", "missed_share",
+    "missed_share_pct", "missing_pct", "names_r", "near", "output_folder", "pairs_rg", "pe",
+    "period_from", "period_to", "pet_qc", "png_of", "radar_done", "rain", "rain_variogram",
+    "rains", "ratio_spread_of", "report", "response", "say", "skipped", "step_hours", "weights",
+    "weights_done", "weights_table", "year_start_month", "year_swing", "year_swing_where",
+    "year_word", "years"
   ),
   report = c(
     "area_km2", "average", "balance", "best", "boundary", "built", "candidate_gap", "cells",

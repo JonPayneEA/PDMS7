@@ -251,6 +251,11 @@ Five PRs, each releasable alone:
    - `calibration: auto | manual | both`;
    - `calibration_app()` opening the catchment's project;
    - `calibrate_site.R` thinned to calls.
+
+   Built in 0.74.0, except the `calibration:` modes and the app, which follow in 0.74.1
+   (`calibration-functions-plan.md`). The PDM for PCs file is written by `calibrate_site()`
+   into `4_calibration`, beside the model it exports, and the comparison with an earlier model
+   by `diagnose_site()` into `5_diagnostics`, where the script wrote them.
 4. **0.75.0, the batch:** basin projects under `4_calibration/`, and the tour and the article
    rewritten for the new layout.
 5. **0.76.0, 7_postprocessing:** `postprocess_site()` and `postproc.yml`, with reach.postproc in

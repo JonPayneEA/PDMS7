@@ -54,7 +54,8 @@ test_that("read_site_settings() resolves paths and fills the defaults", {
   # Data files sit in data/ under the settings file's folder; output beside the file.
   expect_identical(s$flow, file.path(home, "data", "flow.csv"))
   expect_identical(s$rain, list(rain = file.path(home, "data", "rain.csv")))
-  expect_identical(s$output, file.path(home, "output"))
+  # The modules go beside the settings file, as in a catchment's folder (0.74.0).
+  expect_identical(s$output, home)
   # Defaults: 15-minute data, standard effort, stop after the checks, rain factor fixed.
   expect_identical(s$step_hours, 0.25)
   expect_identical(s$effort, "standard")
@@ -122,25 +123,21 @@ test_that("a key the reader does not know is refused, at the top or inside site 
 })
 
 test_that("a warning threshold the river never crosses in validation adds no crossing", {
-  # The script's own lines that find the crossings, run on a hand-built record.
-  code <- parse(system.file("scripts", "calibrate_site.R", package = "pdmS7"))
-  at <- vapply(code, function(e) {
-    is.call(e) && identical(e[[1]], as.name("<-")) && identical(e[[2]], as.name("crossings"))
-  }, logical(1))
-  expect_identical(sum(at), 1L)
   # Hourly flow over 48 steps, all in validation: 1 m3/s, rising to 5 at steps 10 to 12 and
   # again at steps 40 to 41, more than 24 hours later. Alert at 3 is crossed twice, at steps
   # 10 and 40; Severe at 9 never. Regression: Severe once gave a row of NA, which stopped the
   # lead-time step ("'from' must be a finite number").
-  env <- new.env()
-  env$flow <- rep(1, 48)
-  env$flow[c(10:12, 40:41)] <- 5
-  env$levels <- list(Alert = 3, Severe = 9)
-  env$in_val <- rep(TRUE, 48)
-  env$dt <- 1
-  eval(code[[which(at)]], env)
-  expect_identical(env$crossings$threshold, c("Alert", "Alert"))
-  expect_identical(env$crossings$row, c(10L, 40L))
+  flow <- rep(1, 48)
+  flow[c(10:12, 40:41)] <- 5
+  crossings <- .calib_crossings(flow, list(Alert = 3, Severe = 9), rep(TRUE, 48), dt = 1)
+  expect_identical(crossings$threshold, c("Alert", "Alert"))
+  expect_identical(crossings$row, c(10L, 40L))
+  # A rise within a day of the last counts as the same crossing: 5 at steps 10 and 20 only.
+  flow <- rep(1, 48)
+  flow[c(10, 20)] <- 5
+  expect_identical(.calib_crossings(flow, list(Alert = 3), rep(TRUE, 48), dt = 1)$row, 10L)
+  # None crossed: no rows at all.
+  expect_null(.calib_crossings(rep(1, 48), list(Severe = 9), rep(TRUE, 48), dt = 1))
 })
 
 test_that("settings changed in R are checked again", {
@@ -151,15 +148,17 @@ test_that("settings changed in R are checked again", {
   expect_error(read_site_settings(s), "area_km2")
 })
 
-test_that("every HOW TO READ note names a plot the script writes", {
-  # The reading guide matches notes to plots by file name, so a note whose name drifts from
-  # the file the script writes would silently drop out of the guide.
-  code <- readLines(system.file("scripts", "calibrate_site.R", package = "pdmS7"))
-  notes <- sub("^\\s*# HOW TO READ ", "", grep("^\\s*# HOW TO READ ", code, value = TRUE))
+test_that("every HOW TO READ note names a plot a module draws and shows", {
+  # The reports match notes to plots by file name, so a note whose name drifts from the file a
+  # module writes would silently drop out of its report. Each plot is drawn (out("name")) and
+  # shown (plot("name", ...)): two mentions.
+  notes <- read_plot_notes(calib_notes_file())
   expect_length(notes, 33)
-  written <- code[!grepl("^\\s*#", code)]
-  for (name in notes) {
-    expect_true(any(grepl(sprintf('"%s"', name), written, fixed = TRUE)), info = name)
+  code <- calib_code()
+  for (name in names(notes)) {
+    expect_true(nzchar(notes[[name]]$text), info = name)
+    expect_gte(sum(lengths(regmatches(code, gregexpr(sprintf('"%s"', name), code,
+                                                   fixed = TRUE)))), 2)
   }
 })
 
@@ -377,12 +376,12 @@ test_that("the rain comparison says how sure its order is and what to calibrate 
   expect_true(any(grepl("rating_follow_up.csv", code, fixed = TRUE)))
   # The candidate rating: fitted in the script when the gaugings call for it, at the in-force
   # breakpoints, written up for review, and the balance worked out on its flow.
-  expect_identical(d$candidate_rating, "auto")
+  expect_identical(.rating_defaults()$candidate_rating, "auto")
   expect_true(any(grepl('breakpoint_origin = "existing_rating"', code, fixed = TRUE)))
   expect_true(any(grepl("reach.rate::rating_report(candidate,", code, fixed = TRUE)))
   expect_true(any(grepl("balance_with_candidate.csv", code, fixed = TRUE)))
   # Its bootstrap band: the flow bound in the diagnosis, and the refit test in the follow-up.
-  expect_identical(d$candidate_boot, 500)
+  expect_identical(.rating_defaults()$candidate_boot, 500)
   expect_true(any(grepl("rating_band = rating_band_share)", code, fixed = TRUE)))
   expect_true(any(grepl("band = band)", code, fixed = TRUE)))
   # The band from reach.rate's rating_uncertainty(): combined where the shared gauging error is

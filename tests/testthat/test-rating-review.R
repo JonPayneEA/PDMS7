@@ -29,13 +29,21 @@ test_that("the rating template holds the defaults, key for key", {
   expect_output(print(s), "Rating settings from .*rating.yml")
 })
 
-test_that("rain.yml's template no longer gives the rating's settings, but rain.yml takes them", {
+test_that("rain.yml no longer takes the rating's settings: rating.yml does", {
   raw <- yaml::read_yaml(system.file("examples", "rain.yml", package = "pdmS7"))
   given <- unlist(lapply(raw, function(g) if (is.list(g)) names(g)))
   expect_length(intersect(given, .rating_keys_in_rain), 0)
-  # Every key rain.yml still takes is one rating.yml takes too.
+  # Every key rain.yml refuses is one rating.yml takes, and rain.yml takes none of them.
   expect_true(all(.rating_keys_in_rain %in% names(.rating_defaults())))
-  expect_true(all(.rating_keys_in_rain %in% names(.rain_defaults())))
+  expect_length(intersect(.rating_keys_in_rain, names(.rain_defaults())), 0)
+  # A rain.yml file that gives one, in a group or at the top, is told where it goes.
+  folder <- tempfile("rain-")
+  dir.create(folder)
+  on.exit(unlink(folder, recursive = TRUE), add = TRUE)
+  template <- readLines(system.file("examples", "rain.yml", package = "pdmS7"))
+  writeLines(c(template, "top_stage_m: 1.2"), file.path(folder, "rain.yml"))
+  expect_error(read_rain_settings(file.path(folder, "rain.yml")),
+               "move top_stage_m there")
 })
 
 test_that("rating.yml is found from its folder, and every problem is reported at once", {

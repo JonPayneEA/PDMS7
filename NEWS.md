@@ -1,3 +1,45 @@
+# pdmS7 0.74.0
+
+- **Calibration as functions, one a module.** The third step of `catchment-layout-design.md`,
+  built as `calibration-functions-plan.md` set out. `calibrate_site.R`'s 1,425 lines are four
+  exported functions, each writing its module in the shape every module shares (`report.html`,
+  `summary.md`, `handoff.yml`, `settings_used.yml`, `tables/`, `plots/`):
+  - `check_record()`, `3_checks`: the data lined up and checked, the water balance year by
+    year, the floods against their rain, the recessions and the single gauges.
+  - `calibrate_site()`, `4_calibration`: the staged search, the project (the calibration log),
+    `tables/review.csv` and the PDM for PCs file. It runs `check_record()` itself when
+    `3_checks` is missing or out of date, and stops there while `stop_after_checks` is true.
+  - `diagnose_site()`, `5_diagnostics`: the validation plots, the parameters and the search,
+    floods and warnings, seasons, recessions, similar catchments and the comparison with an
+    earlier model.
+  - `input_uncertainty()`, `6_uncertainty`: the rain and evaporation 10% out, the band from
+    storm-by-storm rain errors and, with effort thorough, the band from parameter uncertainty.
+
+  Each takes `site.yml`, a catchment's folder or settings read with `read_site_settings()`,
+  and runs only its own module: `diagnose_site()` and `input_uncertainty()` stop, naming
+  `calibrate_site()`, before it has run, and never recalibrate. Each records the hand-offs it
+  read, so `index.md` marks it out of date when an earlier module is run again.
+- **The analysis is unchanged.** On the practice site, at efforts quick and standard, every
+  table, plot and the PDM for PCs file matches 0.73.0's byte for byte by name (43 files at
+  quick, 47 at standard). The calibration project holds the same entries with the same
+  results; what differs is only what records the run: the times, the pdmS7 version, the
+  reasoning (`calibrate_site(), settings site.yml`), the hash chain those feed, and the
+  seconds each search step took.
+- **`calibrate_site.R` calls the four functions.** It leaves four results in the session in
+  place of some forty loose variables: `checks` (with `wb`, `events`, `recessions`),
+  `calibration` (`model`, `result`, `review`), `diagnostics` (`series`, `checks`, `seasons`)
+  and `uncertainty` (`scenarios`). The batch, the app and a Databricks job can call the
+  functions in place of sourcing the script.
+- **`output:` defaults to `"."`**, the folder of `site.yml`, so in a catchment the four
+  modules sit beside `1_rain` and `2_rating` and `index.md` lists all six. A `site.yml` that
+  sets `output:` keeps its modules apart, in that folder. The old numbering (`1_data` to
+  `6_input_uncertainty`), the top-level `summary.md` and `how_to_read_the_plots.md` are gone:
+  each plot's HOW TO READ note sits under it in its module's report, read from
+  `inst/notes/calibration_plots.R`.
+- **`rain.yml` no longer takes the rating's settings,** as 0.73.0 said. A `rain.yml` that gives
+  one (`stage_file`, `gaugings_file` and the rest) stops, naming the keys and `rating.yml`; run
+  `review_rating()` before `compare_rain()`.
+
 # pdmS7 0.73.0
 
 - **The rating module, `2_rating`.** The second step of `catchment-layout-design.md`.

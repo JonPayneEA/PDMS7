@@ -1,7 +1,7 @@
 Package: pdmS7
 Type: Package
 Title: Configurable Probability Distributed Rainfall Runoff Model
-Version: 0.73.0
+Version: 0.74.0
 Authors@R: person("PDM", "Contributors", role = c("aut", "cre"), email =
         "pdm@example.org")
 Description: An independent, configurable implementation of the Probability Distributed
@@ -36,5 +36,7 @@ Collate: 'utils.R' 'distributions.R' 'distributions_part3.R' 'distributions_part
         'visuals.R' 'visuals_series.R' 'prepare.R' 'calibrate_project.R' 'visuals_calibration.R' 'water_balance.R' 'balance_diagnosis.R' 'rating_follow_up.R' 'radar_by_season.R' 'season_factor_test.R' 'clock_check.R' 'drop_one_gauge.R' 'flow_quality.R' 'pet_check.R' 'rain_ranking.R' 'rain_checks.R' 'rain_influence.R' 'rain_diagnosis.R' 'rain_inputs.R' 'rain_averages.R' 'rain_radar.R' 'rain_rating.R' 'rain_stage_data.R' 'rain_stage_checks.R' 'rain_stage_decide.R' 'rain_stage_report.R' 'compare_rain.R' 'rain_site.R'
         'progress.R' 'flow_markers.R' 'pdm_inp.R' 'compare_calibrations.R' 'multizone.R' 'gauge_response.R' 'report_decisions.R'
         'well_level.R' 'camels.R' 'site_settings.R' 'rain_settings.R' 'calibration_inputs.R' 'calibration_mask.R' 'review.R' 'catchment.R' 'rating_settings.R' 'rating_review.R'
+        'calib_common.R' 'calib_checks.R' 'calib_calibrate.R' 'calib_diagnose.R'
+        'calib_uncertainty.R'
 Config/roxygen2/version: 8.1.0
 RoxygenNote: 7.3.3
