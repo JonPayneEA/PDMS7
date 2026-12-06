@@ -17,9 +17,10 @@ The folder, invisibly.
 \description{
 Makes the folder every module of a catchment works in: \verb{data/} for the inputs, \code{rain.yml}
 for the rain comparison (\code{\link[=compare_rain]{compare_rain()}}, the \verb{1_rain} module), \code{rating.yml} for the
-rating's review (\code{\link[=review_rating]{review_rating()}}, \verb{2_rating}) and \code{site.yml} for the calibration
+rating's review (\code{\link[=review_rating]{review_rating()}}, \verb{2_rating}), \code{site.yml} for the calibration
 (\code{\link[=check_record]{check_record()}}, \code{\link[=calibrate_site]{calibrate_site()}}, \code{\link[=diagnose_site]{diagnose_site()}} and \code{\link[=input_uncertainty]{input_uncertainty()}},
-\verb{3_checks} to \verb{6_uncertainty}), each from its template. Each module writes its own
+\verb{3_checks} to \verb{6_uncertainty}), and \code{postproc.yml} for the error correction
+(\code{\link[=postprocess_site]{postprocess_site()}}, \verb{7_postprocessing}), each from its template. Each module writes its own
 numbered folder beside them when it runs, and \code{\link[=catchment_status]{catchment_status()}} writes \code{index.md}, which
 says what has been run and what is out of date. Existing files are never overwritten.
 }

@@ -1,7 +1,7 @@
 Package: pdmS7
 Type: Package
 Title: Configurable Probability Distributed Rainfall Runoff Model
-Version: 0.75.0
+Version: 0.76.0
 Authors@R: person("PDM", "Contributors", role = c("aut", "cre"), email =
         "pdm@example.org")
 Description: An independent, configurable implementation of the Probability Distributed
@@ -19,7 +19,8 @@ Imports: S7 (>= 0.2.0), data.table (>= 1.15.0), yaml (>= 2.3.0), logger (>= 0.3.
         stats
 LinkingTo: cpp11
 Suggests: testthat (>= 3.0.0), covr, lintr, renv, roxygen2, rcmdcheck, here, arrow, nanoparquet,
-        knitr, markdown, shiny, ncdf4, ggplot2, sf
+        knitr, markdown, shiny, ncdf4, ggplot2, sf, reach.postproc
+Remotes: JonPayneEA/reach.postproc
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 Roxygen: list(markdown = TRUE)
@@ -37,6 +38,7 @@ Collate: 'utils.R' 'distributions.R' 'distributions_part3.R' 'distributions_part
         'progress.R' 'flow_markers.R' 'pdm_inp.R' 'compare_calibrations.R' 'multizone.R' 'gauge_response.R' 'report_decisions.R'
         'well_level.R' 'camels.R' 'site_settings.R' 'rain_settings.R' 'calibration_inputs.R' 'calibration_mask.R' 'review.R' 'catchment.R' 'rating_settings.R' 'rating_review.R'
         'calib_common.R' 'calib_checks.R' 'calib_calibrate.R' 'calib_diagnose.R'
-        'calib_uncertainty.R'
+        'calib_uncertainty.R' 'postproc_settings.R' 'postproc_core.R'
+        'postprocess_site.R'
 Config/roxygen2/version: 8.1.0
 RoxygenNote: 7.3.3

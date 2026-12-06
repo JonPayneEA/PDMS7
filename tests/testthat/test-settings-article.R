@@ -1,7 +1,8 @@
 # ============================================================ #
 # Tool:         test-settings-article
-# Description:  The article "Settings files" names every key the three readers take, so a key
-#               added to rain.yml, site.yml or basin.yml cannot go undocumented there
+# Description:  The article "Settings files" names every key the readers take, so a key
+#               added to rain.yml, site.yml, postproc.yml or basin.yml cannot go undocumented
+#               there
 # Flode Module: standalone; target reach.forcing
 # Author:       pdmS7 contributors
 # Created:      2026-11-30
@@ -27,6 +28,11 @@ unnamed <- function(keys, text) keys[!vapply(keys, function(k) grepl(paste0("`",
 test_that("the article names every key rain.yml takes", {
   text <- settings_article()
   expect_identical(unnamed(names(pdmS7:::.rain_defaults()), text), character(0))
+})
+
+test_that("the article names every key postproc.yml takes", {
+  text <- settings_article()
+  expect_identical(unnamed(names(pdmS7:::.postproc_defaults()), text), character(0))
 })
 
 test_that("the article names every key site.yml takes, by its name in the file", {

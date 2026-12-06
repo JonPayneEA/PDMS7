@@ -127,6 +127,26 @@ is confirmed it is scored as a diagnostic.
    scores; the module end to end on the practice catchment, skipped without reach.postproc.
 4. NEWS, the design note, the tour's where next, the settings article's key table.
 
+## As built
+
+- `postproc.yml` groups its keys as `scoring` (`lead_times_h`, `key_lead_h`, `lower_limit`),
+  `sets` (`candidates`, `order`), `feh` and `proof_of_concept` (`et_ar`, `et_ar_window_h`,
+  `et_ar_trigger_mm`, `regime_sets`). `lower_limit` (0 m3/s) is for item 5. The group is
+  `sets`, not `candidates`, as a group may not share a name with one of its keys.
+- The scores at fixed lead times are pdmS7's (`.pp_fixed_lead()`): `fixed_lead_ar()` took 69
+  seconds a set for a year at 15 minutes, too slow for six or more sets. The correction is
+  linear in the errors it starts from, so pdmS7 applies the weights to the whole series at
+  once. A test holds it equal to `fixed_lead_ar()`.
+- The Ljung-Box statistic (item 8) is worked from the autocorrelation with missing steps
+  passed over, as the masked errors have gaps; `stats::Box.test()` takes none. On a series
+  with none, a test holds the two equal.
+- The published family (item 6) is compared at 15 minutes always: at an hourly step its
+  3-hour set is unstable. At another step only the decays compare.
+- When no set is recommended, the single floods, the timing (item 12) and event-triggered AR
+  (item 4) use the best set that passes, else the best of all, and the report says which.
+- Event-triggered AR forecasts from an origin each hour on every validation flood's rising
+  limb, with the rain as it fell: a perfect rain forecast, which flatters it.
+
 ## What does not change
 
 Every other module and the calibration. pdmS7's `fit_error_updater()`, `error_updater()` and

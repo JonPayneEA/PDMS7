@@ -78,11 +78,11 @@ test_that("catchment_status() lists every module, and marks one whose input was 
   folder <- tempfile("catchment-")
   on.exit(unlink(folder, recursive = TRUE), add = TRUE)
   dir.create(folder)
-  # Nothing run: six modules, each "not run", and nowhere to start.
+  # Nothing run: seven modules, each "not run", and nowhere to start.
   empty <- catchment_status(folder)
   expect_identical(empty$module, c("1_rain", "2_rating", "3_checks", "4_calibration",
-                                   "5_diagnostics", "6_uncertainty"))
-  expect_identical(empty$status, rep("not run", 6))
+                                   "5_diagnostics", "6_uncertainty", "7_postprocessing"))
+  expect_identical(empty$status, rep("not run", 7))
   expect_null(attr(empty, "start"))
   expect_identical(attr(empty, "name"), basename(normalizePath(folder)))
   # The rain module run: ok, with its headline.
@@ -95,7 +95,8 @@ test_that("catchment_status() lists every module, and marks one whose input was 
                    unname(tools::md5sum(file.path(folder, "1_rain", "handoff.yml"))))
   yaml::write_yaml(list(module = record), file.path(later, "handoff.yml"))
   status <- catchment_status(folder)
-  expect_identical(status$status, c("ok", "not run", "not run", "ok", "not run", "not run"))
+  expect_identical(status$status, c("ok", "not run", "not run", "ok", "not run", "not run",
+                                    "not run"))
   expect_identical(status$headline[1], "thiessen recommended; 2 warnings")
   # The rain module run again: its hand-off changes, so the calibration is out of date.
   fake_rain_module(folder, "multiquadric recommended; 0 warnings")
@@ -104,7 +105,7 @@ test_that("catchment_status() lists every module, and marks one whose input was 
   expect_identical(again$status[1], "ok")
   # index.md holds the same: one row a module, and where to start.
   index <- readLines(file.path(folder, "index.md"))
-  expect_identical(sum(startsWith(index, "| ") & !startsWith(index, "| Module")), 6L)
+  expect_identical(sum(startsWith(index, "| ") & !startsWith(index, "| Module")), 7L)
   expect_true(any(grepl("| 4_calibration |", index, fixed = TRUE)))
   expect_true(any(grepl("out of date: 1_rain run again since", index, fixed = TRUE)))
   expect_true(any(startsWith(index, "Start with: ")))

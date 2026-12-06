@@ -221,6 +221,14 @@ pdmS7's own `fit_error_updater()` and `error_updater()` stay, for the hindcast a
 forecast-updating articles, but the module uses reach.postproc's methods throughout, so the
 parameters that go live are worked out by one implementation.
 
+Built in 0.76.0 (`postprocessing-plan.md`), with three departures. The errors leave out the
+calibration's mask rather than `1_rain`'s. The floods are every one `3_checks` kept, not those
+above a threshold. The scoring at fixed lead times is pdmS7's: reach.postproc's
+`fixed_lead_ar()` takes about 70 seconds a set for a year of 15-minute steps, as it forecasts
+from each origin in turn, so pdmS7 takes the same correction for the whole series at once from
+the weights a forecast puts on each starting error. The sets, their checks, their roots and
+every other method are reach.postproc's, and a test holds the two corrections equal.
+
 ### The batch
 
 A basin in a batch is a catchment folder that holds only `4_calibration`. `basin.yml` is

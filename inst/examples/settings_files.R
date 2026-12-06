@@ -8,7 +8,8 @@
 # Flode Module: standalone; target reach.forcing
 # Author:       pdmS7 contributors
 # Created:      2026-11-30
-# Modified:     2026-12-05 - rewritten for the catchment layout: new_catchment(), one call a
+# Modified:     2026-12-06 - postproc.yml and postprocess_site(), 7_postprocessing
+#               2026-12-05 - rewritten for the catchment layout: new_catchment(), one call a
 #               module, and a batch whose basins are catchment folders holding 4_calibration
 #               2026-12-05 - rating.yml and review_rating() in where next
 #               2026-12-05 - the comparison writes the catchment's 1_rain, with handoff.yml and
@@ -18,8 +19,9 @@
 # Tier:         1
 # Inputs:       None: the practice catchment is made by new_catchment(practice = TRUE)
 # Outputs:      A catchment folder in tempdir(): the settings files, the practice data and the
-#               modules 1_rain to 6_uncertainty; a batch of one basin beside it
-# Dependencies: pdmS7 (0.75.0 or later), reach.rate for the rating's review
+#               modules 1_rain to 7_postprocessing; a batch of one basin beside it
+# Dependencies: pdmS7 (0.76.0 or later), reach.rate for the rating's review, reach.postproc
+#               for the error correction
 # ============================================================ #
 #
 # WHAT THIS IS
@@ -34,6 +36,7 @@
 #                     calibrate_site()      4_calibration: the calibration and its log
 #                     diagnose_site()       5_diagnostics: how good the model is, and where not
 #                     input_uncertainty()   6_uncertainty: how errors in the inputs carry
+#     postproc.yml -> postprocess_site()   7_postprocessing: the AR error correction
 #     basin.yml   ->  calibrate_batch()     many basins, calibrated alike
 #
 #   Each module writes a numbered folder in the catchment's folder, always of the same shape:
@@ -290,7 +293,7 @@ file.edit(file.path(settings$output, "3_checks", "summary.md"))
 # calibrates a record nobody has looked at.
 calibrate_site(settings)   # NULL, and a note: read the checks, then set it to FALSE
 
-# ---- 13. Calibrate, diagnose, and the inputs' uncertainty ---------------------------------------
+# ---- 13. Calibrate, diagnose, the inputs' uncertainty and the error correction --------------
 
 # Happy with the checks, let it calibrate. With effort: quick this takes about a minute here;
 # on ten years of 15-minute data, quick takes about 20 minutes and standard an hour or two.
@@ -303,7 +306,15 @@ uncertainty <- input_uncertainty(settings) # 6_uncertainty: rain and evaporation
 # alone: diagnose_site(settings) after a change to the thresholds, without calibrating again.
 # The starter script calibrate_site.R makes the same four calls, for those who prefer to
 # source() a script; new_site() points to it.
-catchment_status(practice_dir)   # six modules, each ok
+
+# The error correction, from postproc.yml: three AR sets checked and scored at lead times of 1
+# to 6 hours, and one recommended for sign-off. It needs reach.postproc. The practice data are
+# hourly, so the hand-off says the sets are for testing only: IMFS runs at 15 minutes.
+if (requireNamespace("reach.postproc", quietly = TRUE)) {
+  corrected <- postprocess_site(settings)   # 7_postprocessing: the AR error correction
+  corrected$sets
+}
+catchment_status(practice_dir)   # the modules run, each ok
 file.edit(file.path(settings$output, "4_calibration", "summary.md"))
 
 # The review: every choice the run made for itself, with its reason and the setting that
@@ -450,12 +461,15 @@ identical(decisions(site_scoring), decisions(basin_scoring))   # TRUE: scored al
 #   4. Fill in section 1 of site.yml and run check_record("My_River"); read 3_checks. Then
 #      stop_after_checks: false, and calibrate_site(), diagnose_site() and
 #      input_uncertainty(), or source calibrate_site.R, which calls all four.
-#   5. catchment_status("My_River") at any time: what has run, and what is out of date.
-#   6. For many catchments, a folder a basin with forcing.csv, flow.csv and basin.yml, then
+#   5. For forecasting, fill in postproc.yml and run postprocess_site("My_River"); read
+#      7_postprocessing, and take its recommendation to sign-off.
+#   6. catchment_status("My_River") at any time: what has run, and what is out of date.
+#   7. For many catchments, a folder a basin with forcing.csv, flow.csv and basin.yml, then
 #      calibrate_batch(). The article "Calibrating many catchments" says how.
 #
 # The templates, with the full comment on every key:
 file.edit(system.file("examples", "rating.yml", package = "pdmS7"))
 file.edit(system.file("examples", "rain.yml", package = "pdmS7"))
 file.edit(system.file("examples", "site.yml", package = "pdmS7"))
+file.edit(system.file("examples", "postproc.yml", package = "pdmS7"))
 file.edit(system.file("examples", "basin.yml", package = "pdmS7"))

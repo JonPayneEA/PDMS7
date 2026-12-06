@@ -14,19 +14,21 @@ knitr::opts_chunk$set(error = FALSE, collapse = TRUE, comment = "#>")
 
 The work that runs from RStudio or in a batch reads its settings from YAML files, not from
 arguments typed at the console. A settings file sits beside the data, says what was run, and
-can be run again. There are four:
+can be run again. There are five:
 
 | File | Drives | Read by | Made by |
 |---|---|---|---|
 | `rating.yml` | the rating's review: is the flow record sound? | [read_rating_settings()] | [new_catchment()] |
 | `rain.yml` | the rain comparison: which catchment rain to calibrate on | [read_rain_settings()] | [new_catchment()] or [new_rain_site()] |
 | `site.yml` | one site's checks, calibration, diagnostics and uncertainty | [read_site_settings()] | [new_catchment()] or [new_site()] |
+| `postproc.yml` | the error correction: which AR set to recommend for forecasting | [read_postproc_settings()] | [new_catchment()] |
 | `basin.yml` | one basin's calibration in a batch | [calibrate_batch()], basin by basin | a copy of the template, or [camels_batch_folders()] |
 
 Each has a template in the package, with a comment on every key:
 
 ```{r templates, eval = FALSE}
-system.file("examples", c("rating.yml", "rain.yml", "site.yml", "basin.yml"), package = "pdmS7")
+system.file("examples", c("rating.yml", "rain.yml", "site.yml", "postproc.yml", "basin.yml"),
+            package = "pdmS7")
 ```
 
 This article shows how the files are read, how they connect, and what each key does. The
@@ -36,7 +38,8 @@ block in RStudio and commented throughout. On the practice catchment of
 
 1. reviews the rating with [review_rating()] and compares the rain with [compare_rain()];
 2. calibrates the catchment as a site, one call a module: [check_record()], then
-   [calibrate_site()], [diagnose_site()] and [input_uncertainty()];
+   [calibrate_site()], [diagnose_site()] and [input_uncertainty()], and corrects its errors
+   for forecasting with [postprocess_site()], when reach.postproc is installed;
 3. calibrates it again as a basin with [calibrate_batch()].
 
 It takes about five minutes.
@@ -306,6 +309,23 @@ folder; data files from `data: folder`.
 
 `rain_gauges` here means single gauges to check against the river. In `rain.yml` it is a
 heading over the gauges that build the averages. The words are the same, the jobs are not.
+
+### postproc.yml
+
+[postprocess_site()] reads it, beside `site.yml` in a catchment's folder, and writes
+`7_postprocessing` from the model in `4_calibration` and the floods `3_checks` kept. With no
+`postproc.yml`, it takes the defaults. Three candidate AR sets are checked and scored, and one
+is recommended for sign-off; the module never adopts one.
+
+| Group | Keys | What for |
+|---|---|---|
+| `scoring` | `lead_times_h`, `key_lead_h`, `lower_limit` | the lead times scored, the one the recommendation is judged at, and the flow below which an update is held |
+| `sets` | `candidates`, `order` | which of `default`, `family` and `fitted` to try, and the fitted set's order |
+| `feh` | `propwet`, `dplbar`, `dpsbar`, `urbext` | FEH descriptors, to check the model's time to peak; all three of the first or none |
+| `proof_of_concept` | `et_ar`, `et_ar_window_h`, `et_ar_trigger_mm`, `regime_sets` | methods IMFS cannot run today, recorded as not operational and never recommended |
+
+The sets and their checks are for 15-minute models, as IMFS runs them. A model at another step
+runs for testing only, and its hand-off says so.
 
 ### basin.yml
 
