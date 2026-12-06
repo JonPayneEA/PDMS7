@@ -95,7 +95,7 @@ and the hand-off as one of three kinds:
 | 6 | The site's sets against the published default family | diagnostic | reach.postproc: `standard_family_ar_table()` | 0.76.0 |
 | 7 | The error's structure: autocorrelation and partial autocorrelation, whole record, floods, rising limbs and recessions | diagnostic | pdmS7, `stats::acf()` and `stats::pacf()` | 0.76.0 |
 | 8 | What the update leaves: the updated error's autocorrelation and a Ljung-Box test | diagnostic | pdmS7, `stats::Box.test()` | 0.76.0 |
-| 9 | Additive against proportional error: the same sets on the log of the flows | diagnostic | pdmS7 supplies the transformed series to reach.postproc | 0.77.0 |
+| 9 | Additive against proportional error: the same sets on Box-Cox transformed flows | diagnostic until FEWS is confirmed, then candidate | pdmS7's `boxcox_flow()` supplies the transformed series to reach.postproc | 0.77.0 |
 | 10 | Sets fitted to rising limbs and recessions apart, and by season | proof of concept | reach.postproc: `fit_ar_from_events()` on each regime | 0.76.0 |
 | 11 | The fitted set year by year: does it hold still? | diagnostic | reach.postproc: `fit_ar_from_events()` a year at a time | 0.77.0 |
 | 12 | Timing against size: each flood's peak timing error against the gain from updating | diagnostic | pdmS7: `event_scores()` | 0.76.0 |
@@ -114,8 +114,14 @@ and the hand-off as one of three kinds:
 3. **pdmS7 0.77.0:** items 1, 9, 11, 13, 14, 15 and 16. `postproc.yml` gains the thresholds
    for item 13 then.
 
-Open question for item 1: an ARMA set is a candidate only if IMFS takes MA terms. Until that
-is confirmed it is scored as a diagnostic.
+Item 1, settled on 2026-12-06: IMFS (FEWS) takes MA terms, so an ARMA set fitted to the
+floods is a candidate in 0.77.0, judged by the same rule as the AR sets. Within 2%, an AR set
+counts as simpler than an ARMA set.
+
+Item 9, open: FEWS may take a Box-Cox transformation of the flow before the error model. Until
+that is confirmed, the transformed sets are scored as a diagnostic; once it is, they become
+candidates, with the transformation's lambda and offset recorded in the hand-off beside the
+coefficients, as FEWS would need them.
 
 ## Order of work
 
