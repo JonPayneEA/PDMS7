@@ -1,3 +1,37 @@
+# pdmS7 0.76.0
+
+- **The error correction as a module.** The last step of `catchment-layout-design.md`, as
+  `postprocessing-plan.md` set out. `postprocess_site("My_River")` writes `7_postprocessing`
+  from the model in `4_calibration` and the floods `3_checks` kept. Its settings are in
+  `postproc.yml`, which `new_catchment()` now writes and `read_postproc_settings()` reads; with
+  none, it takes the defaults.
+  - Three candidate AR sets, each reach.postproc's: the EA 2024 default; the default family,
+    its principal decay the model's time to peak at the median flood peak, checked against
+    the FEH's when the descriptors are given; and a set fitted to the calibration floods.
+  - Each set checked with `reach.postproc::assess()` and scored at lead times of 1 to 6 hours
+    over the validation window and its floods. The steps the calibration masked are left out.
+  - The recommendation, for sign-off and never adopted: of the sets that pass, the lowest mean
+    absolute error over the validation floods at the key lead time (2 hours); a simpler set
+    within 2% wins; none when none beats no updating.
+  - Diagnostics: what each root contributes; how often the lower limit holds an update; the
+    sets against the published default family; the error's autocorrelation by part of the
+    flood; what the update leaves, with a Ljung-Box test; each flood's timing error against the
+    gain from updating.
+  - Two proofs of concept, never recommended and recorded as `operational: false` under
+    `proof_of_concept` in the hand-off: event-triggered AR with a rainfall trigger, and sets
+    fitted to rising limbs, recessions and seasons apart.
+  - `catchment_status()` lists `7_postprocessing`, out of date when `3_checks` or
+    `4_calibration` runs again.
+- **15 minutes is the normal step.** IMFS runs at 15 minutes, and the EA default and
+  `assess()`'s criteria are set for it. A model at another step, such as an hourly trial, still
+  runs: the criteria are converted from hours (60 at most, 2 at least), the EA default is shown
+  for reference only, a family set unstable at that step is left out with the reason, and the
+  hand-off says the sets are for testing only.
+- **reach.postproc in Suggests**, with `Remotes: JonPayneEA/reach.postproc`, so the tests run
+  in CI. `postprocess_site()` stops, naming the install line, without it.
+- **The tour and the article.** `settings_files.R` runs `postprocess_site()` when reach.postproc
+  is installed; "Settings files" documents `postproc.yml`, and a test holds it to every key.
+
 # pdmS7 0.75.0
 
 - **The batch in the catchment layout.** The fourth step of `catchment-layout-design.md`, as

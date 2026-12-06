@@ -153,7 +153,8 @@ test_that("every HOW TO READ note names a plot a module draws and shows", {
   # module writes would silently drop out of its report. Each plot is drawn (out("name")) and
   # shown (plot("name", ...)): two mentions.
   notes <- read_plot_notes(calib_notes_file())
-  expect_length(notes, 33)
+  # 33 for 3_checks to 6_uncertainty, and 7 for 7_postprocessing.
+  expect_length(notes, 40)
   code <- calib_code()
   for (name in names(notes)) {
     expect_true(nzchar(notes[[name]]$text), info = name)

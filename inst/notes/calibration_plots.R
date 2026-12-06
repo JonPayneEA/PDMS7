@@ -1,4 +1,4 @@
-# The HOW TO READ notes for the calibration modules' plots (3_checks to 6_uncertainty), one
+# The HOW TO READ notes for the calibration modules' plots (3_checks to 7_postprocessing), one
 # block a plot, read into each module's report by read_plot_notes(). Each block is a line
 # "# HOW TO READ <file>", then the note.
 
@@ -312,3 +312,61 @@
 # Worry if: the old model is clearly better on this flood. Check the scores table too: one
 #   flood is one flood, but the largest matters most for warnings.
 
+
+# HOW TO READ roots.png
+# Each set's roots on the complex plane, one panel a set. Each root is a part of the error that
+# fades at its own pace: the label is how long that part takes to fall to 37%. The grey ring is
+# the decay the checks accept, from 2 to 60 hours; the circle is where a root stops fading.
+# Good: one root in the grey ring, the others inside it, none outside the circle.
+# Worry if: a root sits outside the circle (the correction grows without end), a root is
+#   ringed in orange (it breaks a check: it oscillates, or lasts too long), or every root sits
+#   near the centre (the correction is gone within a step or two and adds nothing).
+
+# HOW TO READ lead_times.png
+# The mean absolute error at each lead time, over the validation window (left) and its floods
+# (right). The dashed line is the model with no updating; each solid line is a set; a
+# dot-dash line is a set that fails the checks. The dotted line marks the key lead time, where
+# the recommendation is judged.
+# Good: the sets well below the dashed line at short leads, meeting it gently further out.
+# Worry if: a set sits above the dashed line (updating makes the forecast worse), or the sets
+#   gain over the whole window but not over the floods, which is where the forecasts matter.
+
+# HOW TO READ floods_updated.png
+# The three largest validation floods. At the forecast origin (the vertical line) the set
+# takes the errors so far and corrects the simulated flow over the shaded hours ahead.
+# Good: the updated line starts on the observed and drifts back to the simulated, closer to
+#   the observed than the simulated is.
+# Worry if: the updated line overshoots the observed peak, or moves away from it: the error at
+#   the origin was not one that persists.
+
+# HOW TO READ root_contributions.png
+# What each root adds to the correction of an error of 1 that has held for the last few
+# steps, lead time by lead time; the thick line is their sum.
+# Good: the sum falls smoothly from 1 towards 0 over the lead times scored.
+# Worry if: the sum swings above 1 or below 0 (roots fighting each other), or one root carries
+#   it all at long leads (the correction rests on one slow part).
+
+# HOW TO READ error_acf.png
+# The model's error against itself some hours later: left, how much of it persists (the
+# autocorrelation); right, what each lag adds once the shorter lags are known (the partial
+# autocorrelation). Lines for the whole record, the floods, rising limbs and recessions.
+# Good: the left lines fall slowly, so the error persists and an AR set can carry it forward;
+#   the right lines are near 0 after the first two or three lags, so three coefficients suffice.
+# Worry if: the rising limbs' error fades much faster than the recessions' (one set will suit
+#   neither well), or the right lines stay large past three lags.
+
+# HOW TO READ timing_vs_gain.png
+# Each validation flood as a point: across, how many hours late (right) or early (left) the
+# model's peak is; up, how much updating cuts the error at the key lead time. Larger points
+# are larger floods.
+# Good: points high up at every timing error.
+# Worry if: the gain falls away as the timing error grows. The AR corrects an error that
+#   persists; a peak in the wrong place gives one that changes sign, which it cannot follow.
+#   Fix the timing in the model before relying on the correction.
+
+# HOW TO READ poc_et_ar.png
+# Proof of concept, not for operational use. The mean absolute error at each lead time from
+# origins on the validation floods' rising limbs: no updating, the set compared, and
+# event-triggered AR, which switches to an event set when the rain reaches a depth.
+# Good: event-triggered AR below the set at the longer leads, where the rain matters.
+# Worry if: it is above the set: the trigger fires too often or too late for this catchment.

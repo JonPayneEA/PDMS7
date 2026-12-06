@@ -8,14 +8,15 @@
 # Created:      2026-12-05
 # Tier:         1
 # Inputs:       A catchment folder
-# Outputs:      rain.yml, site.yml and the data folder; index.md; a pdm_catchment_status
+# Outputs:      rain.yml, rating.yml, site.yml, postproc.yml and the data folder; index.md;
+#               a pdm_catchment_status
 # Dependencies: tools, utils, yaml
 # ============================================================ #
 
 # The modules, in the order the evidence flows in. Each is a folder of the catchment's; one not
 # run is absent.
 .modules <- c("1_rain", "2_rating", "3_checks", "4_calibration", "5_diagnostics",
-              "6_uncertainty")
+              "6_uncertainty", "7_postprocessing")
 
 # The rain comparison's downloads and radar extracts, kept between runs so a second run is quick.
 .rain_cache_files <- c("gauge_downloads.csv", "radar_extract.csv", "radar_extract_files.txt",
@@ -63,9 +64,10 @@
 #'
 #' Makes the folder every module of a catchment works in: `data/` for the inputs, `rain.yml`
 #' for the rain comparison ([compare_rain()], the `1_rain` module), `rating.yml` for the
-#' rating's review ([review_rating()], `2_rating`) and `site.yml` for the calibration
+#' rating's review ([review_rating()], `2_rating`), `site.yml` for the calibration
 #' ([check_record()], [calibrate_site()], [diagnose_site()] and [input_uncertainty()],
-#' `3_checks` to `6_uncertainty`), each from its template. Each module writes its own
+#' `3_checks` to `6_uncertainty`), and `postproc.yml` for the error correction
+#' ([postprocess_site()], `7_postprocessing`), each from its template. Each module writes its own
 #' numbered folder beside them when it runs, and [catchment_status()] writes `index.md`, which
 #' says what has been run and what is out of date. Existing files are never overwritten.
 #'
@@ -115,6 +117,12 @@ new_catchment <- function(folder, practice = FALSE) {
     kept <- c(kept, rating_file)
   } else {
     writeLines(.catchment_rating_yml(practice), rating_file)
+  }
+  postproc_file <- file.path(folder, "postproc.yml")
+  if (file.exists(postproc_file)) {
+    kept <- c(kept, postproc_file)
+  } else {
+    file.copy(system.file("examples", "postproc.yml", package = "pdmS7"), postproc_file)
   }
   if (practice) kept <- c(kept, .write_rating_practice(file.path(folder, "data")))
   if (length(kept)) {

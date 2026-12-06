@@ -17,12 +17,13 @@ rain_notes_file <- function() {
 }
 
 # The calibration modules' code as text: the starter script, and check_record(),
-# calibrate_site(), diagnose_site(), input_uncertainty() and their helpers deparsed, for tests
+# calibrate_site(), diagnose_site(), input_uncertainty(), postprocess_site() and their helpers
+# deparsed, for tests
 # that check what the modules write or call.
 calib_code <- function() {
   ns <- asNamespace("pdmS7")
   funs <- c("check_record", "calibrate_site", "diagnose_site", "input_uncertainty",
-            grep("^\\.calib_", ls(ns, all.names = TRUE), value = TRUE))
+            "postprocess_site", grep("^\\.(calib|pp)_", ls(ns, all.names = TRUE), value = TRUE))
   c(readLines(system.file("scripts", "calibrate_site.R", package = "pdmS7")),
     unlist(lapply(funs, function(f) deparse(get(f, envir = ns), width.cutoff = 500L))))
 }
