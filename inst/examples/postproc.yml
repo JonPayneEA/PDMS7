@@ -18,10 +18,13 @@ scoring:
   lower_limit: 0            # the flow, m3/s, below which an update is held, as IMFS holds it
 
 # The candidate sets: default (the EA 2024 default), family (the default family, from the
-# model's time to peak), fitted (fitted to the calibration floods). order is the fitted set's.
+# model's time to peak), fitted (fitted to the calibration floods), arma (an ARMA set fitted to
+# the same floods). order is the AR order of the fitted and ARMA sets; ma_order the ARMA set's
+# MA order. Within 2% the simpler set wins, in that order: an AR set over the ARMA set.
 sets:
-  candidates: [default, family, fitted]
+  candidates: [default, family, fitted, arma]
   order: 3
+  ma_order: 1
 
 # FEH catchment descriptors, to check the model's time to peak against the FEH's; null leaves
 # the check out.
@@ -30,6 +33,15 @@ feh:
   dplbar: null              # km
   dpsbar: null              # m/km
   urbext: null
+
+# Diagnostics. boxcox_lambda is the power the sets are tried at on Box-Cox transformed flows
+# (0 is the natural log; FEWS documents 0 to 0.5 as often used). The Box-Cox sets stay a
+# diagnostic until FEWS' handling is confirmed. warning_thresholds_m3s are the flows the
+# warnings are scored at with updating; null takes site.yml's thresholds, or stand-ins at half
+# QMED and QMED when it has none.
+diagnostics:
+  boxcox_lambda: 0.3
+  warning_thresholds_m3s: null
 
 # Proofs of concept: methods IMFS cannot run today, shown so their value can be judged and
 # never recommended. Each is recorded as not operational in the report and the hand-off.

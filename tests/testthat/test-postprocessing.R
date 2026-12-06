@@ -51,11 +51,16 @@ test_that("every problem is reported at once", {
   # A key the module does not know stops the reading at once, naming it.
   expect_error(read_postproc_settings(postproc_file("colour: red")), "colour")
   file <- postproc_file(c("lead_times_h: [1, 3]", "key_lead_h: 2", "order: 4",
-                          "candidates: [default, arma]", "propwet: 0.4"))
+                          "candidates: [default, tjar]", "propwet: 0.4", "ma_order: 3",
+                          "boxcox_lambda: 2", "warning_thresholds_m3s: [5, -1]"))
   err <- tryCatch(read_postproc_settings(file), error = conditionMessage)
   expect_match(err, "key_lead_h must be one of lead_times_h (1, 3), not 2.", fixed = TRUE)
   expect_match(err, "order must be 2 or 3", fixed = TRUE)
-  expect_match(err, "candidates must name one or more of default, family, fitted", fixed = TRUE)
+  expect_match(err, "candidates must name one or more of default, family, fitted, arma",
+               fixed = TRUE)
+  expect_match(err, "ma_order must be 1 or 2", fixed = TRUE)
+  expect_match(err, "boxcox_lambda must be a power from 0", fixed = TRUE)
+  expect_match(err, "warning_thresholds_m3s must be flows in m3/s", fixed = TRUE)
   expect_match(err, "give all three, or none (dplbar, dpsbar missing)", fixed = TRUE)
 })
 
@@ -172,6 +177,120 @@ test_that("the lowest error wins, unless a simpler set is within 2%", {
   expect_match(r$reason, "passes the checks")
 })
 
+test_that("within 2%, an AR set wins over the ARMA set", {
+  scores <- function(mae) {
+    data.frame(set = c("fitted", "arma"), eligible = TRUE, passed = TRUE, mae_updated = mae,
+               mae_none = 0.5)
+  }
+  # The ARMA set is lowest, 0.100; 2% above it is 0.102, which the fitted set (0.101) meets.
+  r <- .pp_recommend(scores(c(0.101, 0.100)))
+  expect_identical(r$set, "fitted")
+  expect_match(r$reason, "Within 2% of the lowest error (arma)", fixed = TRUE)
+  # The ARMA set is lowest, 0.097; 2% above it is 0.09894, which the fitted set (0.101) misses.
+  expect_identical(.pp_recommend(scores(c(0.101, 0.097)))$set, "arma")
+})
+
+# Guards: the ARMA corrections (postprocessing-plan.md, item 1)
+test_that("an ARMA set's lead weights fall on the last errors and innovations", {
+  # a = 0.5, b = 0.4. One step ahead: 0.5 e_t + 0.4 r_t. Two steps ahead the next innovation is
+  # zero, so 0.5 (0.5 e_t + 0.4 r_t) = 0.25 e_t + 0.2 r_t.
+  expect_equal(.pp_arma_lead_weights(0.5, 0.4, 1), list(errors = 0.5, innovations = 0.4))
+  expect_equal(.pp_arma_lead_weights(0.5, 0.4, 2), list(errors = 0.25, innovations = 0.2))
+  # With no MA part the error weights are the AR set's.
+  a <- c(1.765, -0.72625, -0.040656)
+  w <- .pp_arma_lead_weights(a, numeric(), 4)
+  expect_equal(w$errors, .pp_lead_weights(a, 4))
+  expect_length(w$innovations, 0)
+})
+
+test_that("the ARMA correction at each row comes from the errors and innovations before it", {
+  errors <- c(1, 2, 3, 4)
+  # The innovations of e_t = 0.5 e_{t-1} + r_t + 0.4 r_{t-1}: none at row 1;
+  # r_2 = 2 - 0.5 * 1 = 1.5; r_3 = 3 - 0.5 * 2 - 0.4 * 1.5 = 1.4;
+  # r_4 = 4 - 0.5 * 3 - 0.4 * 1.4 = 1.94.
+  r <- c(NA, 1.5, 1.4, 1.94)
+  # One step: row 3, 0.5 * 2 + 0.4 * 1.5 = 1.6; row 4, 0.5 * 3 + 0.4 * 1.4 = 2.06.
+  expect_equal(.pp_fixed_lead_arma(errors, r, 0.5, 0.4, 1L), c(NA, NA, 1.6, 2.06))
+  # Two steps: row 4, from row 2, 0.25 * 2 + 0.2 * 1.5 = 0.8.
+  expect_equal(.pp_fixed_lead_arma(errors, r, 0.5, 0.4, 2L), c(NA, NA, NA, 0.8))
+  # With no MA part it is the AR correction.
+  expect_equal(.pp_fixed_lead_arma(errors, NULL, 0.5, numeric(), 1L),
+               .pp_fixed_lead(errors, 0.5, 1L))
+})
+
+test_that("the ARMA correction matches reach.postproc's fixed_lead_arma()", {
+  skip_if_not_installed("reach.postproc", "0.13.0")
+  set.seed(7)
+  n <- 80
+  observed <- 10 + cumsum(stats::rnorm(n, 0, 0.3))
+  simulated <- observed - stats::filter(stats::rnorm(n, 0, 0.2), 0.8, "recursive")
+  observed[30] <- NA
+  data <- data.frame(date_time = seq(as.POSIXct("2020-01-01", tz = "UTC"), by = 900,
+                                     length.out = n),
+                     observed = observed, simulated = as.numeric(simulated))
+  set <- reach.postproc::arma_parameters(c(0.9, -0.1), 0.3)
+  theirs <- reach.postproc::fixed_lead_arma(set, data, lead_times_minutes = c(15, 60))@series
+  e <- data$observed - data$simulated
+  r <- reach.postproc::arma_innovations(e, set)
+  for (L in c(1L, 4L)) {
+    ours <- .pp_fixed_lead_arma(e, r, c(0.9, -0.1), 0.3, L)
+    expect_equal(ours, theirs$ar_error[theirs$lead_time_minutes == 15 * L], info = L)
+  }
+})
+
+# Guards: the band the innovations give (item 14)
+test_that("the impulse weights and the band follow from the coefficients", {
+  # a = 0.5, b = 0.4: psi_0 = 1, psi_1 = 0.5 * 1 + 0.4 = 0.9, psi_2 = 0.5 * 0.9 = 0.45.
+  expect_equal(.pp_psi(0.5, 0.4, 3), c(1, 0.9, 0.45))
+  # AR(2), a = (1, -0.25): psi_1 = 1, psi_2 = 1 * 1 - 0.25 * 1 = 0.75.
+  expect_equal(.pp_psi(c(1, -0.25), numeric(), 3), c(1, 1, 0.75))
+  # sigma 2, two steps ahead, 95%: 1.959964 * 2 * sqrt(1 + 0.9^2).
+  expect_equal(.pp_band_halfwidth(2, 0.5, 0.4, 2), stats::qnorm(0.975) * 2 * sqrt(1.81))
+  # One step ahead the band is the innovation's alone.
+  expect_equal(.pp_band_halfwidth(2, 0.5, 0.4, 1, level = 0.9), stats::qnorm(0.95) * 2)
+})
+
+# Guards: Box-Cox as FEWS documents it, with no offset (item 9)
+test_that("the Box-Cox transformation and its inverse", {
+  # lambda 0.5: (4^0.5 - 1) / 0.5 = 2; (0 - 1) / 0.5 = -2.
+  expect_equal(.pp_boxcox(c(4, 0), 0.5), c(2, -2))
+  expect_equal(.pp_boxcox_inverse(c(2, -2), 0.5), c(4, 0))
+  # Below -1 / lambda there is no flow: 0.
+  expect_equal(.pp_boxcox_inverse(-3, 0.5), 0)
+  # lambda 0 is the natural log, which a flow of 0 does not have.
+  expect_equal(.pp_boxcox(c(exp(1), 0), 0), c(1, NA))
+  expect_equal(.pp_boxcox_inverse(1, 0), exp(1))
+  expect_true(is.na(.pp_boxcox(-1, 0.5)))
+})
+
+# Guards: water years run from October (item 11)
+test_that("water years run October to September", {
+  t <- as.POSIXct(c("2019-09-30 23:00", "2019-10-01 00:00", "1999-12-25 12:00"), tz = "UTC")
+  expect_identical(.pp_water_year(t), c("2018-19", "2019-20", "1999-00"))
+})
+
+# Guards: the hand-off as FEWS' parameters block
+test_that("the recommended set is written as FEWS' parameters block", {
+  f <- .pp_fews_parameters(c(a_1 = 1.8, a_2 = -0.9), 0.3)
+  expect_false(f$orderSelection)
+  expect_identical(c(f$order_ar, f$order_ma), c(2L, 1L))
+  expect_identical(vapply(f$parameters, `[[`, "", "type"), c("ar", "ar", "ma"))
+  expect_identical(vapply(f$parameters, `[[`, 0L, "order"), c(1L, 2L, 1L))
+  expect_identical(vapply(f$parameters, `[[`, 0, "value"), c(1.8, -0.9, 0.3))
+  expect_identical(.pp_fews_parameters(0.8)$order_ma, 0L)
+})
+
+test_that("the warning thresholds: postproc.yml's, else site.yml's", {
+  pp <- list(warning_thresholds_m3s = c(5, 12))
+  th <- .pp_thresholds(pp, list(), NULL, NULL, 1)
+  expect_identical(unname(th$levels), c(5, 12))
+  expect_identical(th$source, "postproc.yml")
+  th <- .pp_thresholds(list(), list(thresholds = data.frame(name = "Alert", value = 7)),
+                       NULL, NULL, 1)
+  expect_identical(th$levels, c(Alert = 7))
+  expect_identical(th$source, "site.yml")
+})
+
 # Guards: the Ljung-Box statistic over gaps
 test_that("the Ljung-Box statistic is as Box.test() gives it", {
   # x = 1, -1, 1, -1: mean 0, so the lag-1 autocorrelation is (-1 - 1 - 1) / 4 = -0.75 and
@@ -238,7 +357,13 @@ test_that("postprocess_site() writes 7_postprocessing", {
                                                       "error_acf.png")))))
   expect_true(all(file.exists(file.path(m, "tables", c("candidate_sets.csv",
                                                        "lead_time_scores.csv",
-                                                       "standard_family.csv")))))
+                                                       "standard_family.csv",
+                                                       "transformed_sets.csv",
+                                                       "yearly_sets.csv",
+                                                       "warnings_updated.csv",
+                                                       "innovation_band.csv",
+                                                       "rain_error_updates.csv",
+                                                       "calibration_runs_correction.csv")))))
   h <- yaml::read_yaml(file.path(m, "handoff.yml"))
   expect_identical(h$module$name, "7_postprocessing")
   expect_setequal(names(h$module$read), c("3_checks", "4_calibration"))
@@ -255,6 +380,18 @@ test_that("postprocess_site() writes 7_postprocessing", {
   rule <- .pp_recommend(sets)
   expect_identical(h$recommendation$set %||% NA_character_, rule$set)
   expect_false(h$recommendation$adopted)
+  # The ARMA set is a candidate; a recommended set is written as FEWS' parameters block, one
+  # row a coefficient.
+  expect_true("arma" %in% sets$set)
+  if (!is.null(h$recommendation$set)) {
+    f <- h$recommendation$fews
+    expect_length(f$parameters, f$order_ar + f$order_ma)
+  }
+  # Box-Cox stays a diagnostic.
+  expect_false(h$diagnostics$transformed_sets$operational)
+  # The candidate run is among the calibration runs scored.
+  runs <- utils::read.csv(file.path(m, "tables", "calibration_runs_correction.csv"))
+  expect_identical(sum(runs$candidate), 1L)
   # Each proof of concept is recorded as not operational, its tables named poc_*.
   expect_setequal(names(h$proof_of_concept), c("et_ar", "regime_sets"))
   for (p in h$proof_of_concept) expect_false(p$operational)

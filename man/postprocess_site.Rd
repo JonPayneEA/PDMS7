@@ -25,20 +25,25 @@ correction as IMFS updates a forecast: the error between the observed and the si
 carried forward by an autoregressive set of coefficients. The methods are reach.postproc's.
 }
 \details{
-Three candidate sets are built: the EA 2024 default; the default family, its principal
+Four candidate sets are built: the EA 2024 default; the default family, its principal
 decay the model's time to peak (\code{\link[=pdm_response_time]{pdm_response_time()}}) at the median flood peak, checked
-against the FEH's when \code{postproc.yml} gives the descriptors; and a set fitted to the errors
-in the calibration floods \verb{3_checks} kept. Each is checked with \code{reach.postproc::assess()}
-and scored at each lead time over the validation window and its floods. The steps the
+against the FEH's when \code{postproc.yml} gives the descriptors; a set fitted to the errors in
+the calibration floods \verb{3_checks} kept; and an ARMA set fitted to the same floods. Each is
+checked with \code{reach.postproc::assess()}, the ARMA set on its AR part and for an invertible MA
+part, and scored at each lead time over the validation window and its floods. The steps the
 calibration left out (the mask) are left out of the errors.
 
 The recommendation: of the sets that pass the checks, the one with the lowest mean absolute
-error over the validation floods at the key lead time; a simpler set within 2\% of it wins;
-none when none beats no updating. It is a recommendation for sign-off, never adopted.
+error over the validation floods at the key lead time; a simpler set within 2\% of it wins,
+an AR set over the ARMA set; none when none beats no updating. It is a recommendation for
+sign-off, never adopted. The hand-off writes it as FEWS' \code{parameters} block.
 
 The diagnostics: what each root contributes at each lead time; how often the update meets
 the lower limit; the sets against the published default family; the error's structure, and
-what the update leaves of it; each flood's timing error against the gain from updating.
+what the update leaves of it; each flood's timing error against the gain from updating; the
+sets on Box-Cox flows and with the mean error subtracted; the fitted set year by year;
+warnings with updating; the band the innovations give and how often it covers the flow; the
+updates with the rain 10\% out; and the correction each calibration run needs.
 
 Two proofs of concept, which IMFS cannot run today: event-triggered AR, switched by the
 rain, and sets fitted to rising limbs, recessions and seasons apart. Each is headed "Proof

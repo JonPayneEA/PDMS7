@@ -113,3 +113,102 @@
   list(rising = unlist(Map(seq.int, start, peak)),
        recession = unlist(Map(seq.int, peak, end)))
 }
+
+# ---- ARMA sets (0.77.0) ------------------------------------------------------------------
+
+# The weights an ARMA set's forecast lead steps ahead puts on the last p errors and the last q
+# innovations, newest first: the forecast from each unit state in turn, with no innovation
+# after the origin. The model is e_t = sum a_i e_{t-i} + r_t + sum b_j r_{t-j}. With no MA part
+# the error weights are .pp_lead_weights()'s.
+.pp_arma_lead_weights <- function(a, b, lead) {
+  p <- length(a)
+  q <- length(b)
+  .check(p >= 1 && all(is.finite(a)) && all(is.finite(b)), "coefficients must be finite numbers")
+  .check(.scalar(lead, 1) && lead == round(lead), "lead must be a whole number of steps, 1 or more")
+  forecast <- function(e, r) {
+    value <- 0
+    for (step in seq_len(lead)) {
+      value <- sum(a * e) + if (q) sum(b * r) else 0
+      e <- c(value, e[-p])[seq_len(p)]
+      if (q) r <- c(0, r[-q])[seq_len(q)]
+    }
+    value
+  }
+  list(errors = vapply(seq_len(p), function(k) {
+         forecast(replace(numeric(p), k, 1), numeric(q))
+       }, numeric(1)),
+       innovations = vapply(seq_len(q), function(j) {
+         forecast(numeric(p), replace(numeric(q), j, 1))
+       }, numeric(1)))
+}
+
+# x shifted down by k rows, NA filling the top.
+.pp_shift <- function(x, k) {
+  n <- length(x)
+  if (k >= n) return(rep(NA_real_, n))
+  c(rep(NA_real_, k), x[seq_len(n - k)])
+}
+
+# An ARMA set's correction lead steps ahead at every row, from the errors and innovations
+# known lead steps earlier, as reach.postproc::fixed_lead_arma() gives it. With no MA part it
+# is .pp_fixed_lead(). NA where any error or innovation it needs is missing.
+.pp_fixed_lead_arma <- function(errors, innovations, a, b, lead) {
+  if (!length(b)) return(.pp_fixed_lead(errors, a, lead))
+  .check(length(innovations) == length(errors), "innovations must be as long as errors")
+  w <- .pp_arma_lead_weights(a, b, lead)
+  out <- numeric(length(errors))
+  for (k in seq_along(w$errors)) out <- out + w$errors[k] * .pp_shift(errors, lead + k - 1L)
+  for (j in seq_along(w$innovations)) {
+    out <- out + w$innovations[j] * .pp_shift(innovations, lead + j - 1L)
+  }
+  out
+}
+
+# ---- The band from the innovations (item 14) ---------------------------------------------
+
+# The first n impulse weights psi_0 .. psi_{n-1} of an ARMA set: psi_0 = 1 and
+# psi_j = sum_i a_i psi_{j-i} + b_j. A forecast lead steps ahead misses by
+# r_{t+L} + psi_1 r_{t+L-1} + ... + psi_{L-1} r_{t+1}, so its variance is sigma^2 times the sum
+# of the first L squared weights.
+.pp_psi <- function(a, b = numeric(), n) {
+  psi <- numeric(n)
+  psi[1] <- 1
+  for (j in seq_len(n - 1L)) {
+    ar <- sum(a[seq_len(min(j, length(a)))] * psi[j + 1L - seq_len(min(j, length(a)))])
+    psi[j + 1L] <- ar + if (j <= length(b)) b[j] else 0
+  }
+  psi
+}
+
+# The half-width of the band lead steps ahead: the normal quantile for the level times sigma
+# times the root of the summed squared impulse weights.
+.pp_band_halfwidth <- function(sigma, a, b, lead, level = 0.95) {
+  stats::qnorm((1 + level) / 2) * sigma * sqrt(sum(.pp_psi(a, b, lead)^2))
+}
+
+# ---- Box-Cox (item 9) ----------------------------------------------------------------------
+
+# The Box-Cox transformation as FEWS documents it: (q^lambda - 1) / lambda, the natural log
+# when lambda is 0, and no offset. A flow of 0 or less has no log: NA when lambda is 0.
+.pp_boxcox <- function(q, lambda) {
+  .check(.scalar(lambda, 0, 1), "lambda must be between 0 and 1")
+  if (lambda == 0) return(ifelse(q > 0, log(pmax(q, .Machine$double.xmin)), NA_real_))
+  ifelse(q >= 0, (pmax(q, 0)^lambda - 1) / lambda, NA_real_)
+}
+
+# Its inverse. A transformed value below -1 / lambda has no flow: 0, the lowest there is.
+.pp_boxcox_inverse <- function(z, lambda) {
+  .check(.scalar(lambda, 0, 1), "lambda must be between 0 and 1")
+  if (lambda == 0) return(exp(z))
+  base <- lambda * z + 1
+  ifelse(base > 0, pmax(base, 0)^(1 / lambda), 0)
+}
+
+# ---- Water years (item 11) -----------------------------------------------------------------
+
+# The water year, October to September, as "2019-20".
+.pp_water_year <- function(time) {
+  y <- as.integer(format(time, "%Y", tz = "UTC"))
+  start <- ifelse(as.integer(format(time, "%m", tz = "UTC")) >= 10, y, y - 1L)
+  sprintf("%d-%02d", start, (start + 1L) %% 100L)
+}

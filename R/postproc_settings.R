@@ -18,13 +18,14 @@
 .postproc_defaults <- function() {
   list(
     lead_times_h = c(1, 2, 3, 4, 5, 6), key_lead_h = 2, lower_limit = 0,
-    candidates = c("default", "family", "fitted"), order = 3,
+    candidates = c("default", "family", "fitted", "arma"), order = 3, ma_order = 1,
     propwet = NULL, dplbar = NULL, dpsbar = NULL, urbext = NULL,
+    boxcox_lambda = 0.3, warning_thresholds_m3s = NULL,
     et_ar = TRUE, et_ar_window_h = 3, et_ar_trigger_mm = 5, regime_sets = TRUE)
 }
 
 # The candidate sets, simplest first: the order a near tie is broken in.
-.postproc_sets <- c("default", "family", "fitted")
+.postproc_sets <- c("default", "family", "fitted", "arma")
 
 #' Read the settings for the error correction
 #'
@@ -108,6 +109,19 @@ read_postproc_settings <- function(x) {
     s$candidates <- .postproc_sets[.postproc_sets %in% sets]
   }
   number("order", function(x) x %in% c(2, 3), "2 or 3, the AR orders IMFS takes")
+  number("ma_order", function(x) x %in% c(1, 2), "1 or 2, the ARMA set's MA order")
+  number("boxcox_lambda", function(x) x >= 0 && x <= 1,
+         "a power from 0 (the natural log) to 1, as FEWS takes it")
+  thresholds <- unlist(s$warning_thresholds_m3s)
+  if (empty(s$warning_thresholds_m3s)) {
+    s["warning_thresholds_m3s"] <- list(NULL)
+  } else if (!is.numeric(thresholds) || anyNA(thresholds) || any(thresholds <= 0) ||
+             anyDuplicated(thresholds)) {
+    fail("warning_thresholds_m3s must be flows in m3/s, each above 0 and none repeated, ",
+         "or null for site.yml's thresholds.")
+  } else {
+    s$warning_thresholds_m3s <- sort(as.numeric(thresholds))
+  }
   number("propwet", function(x) x >= 0 && x <= 1, "a fraction from 0 to 1, or null",
          nullable = TRUE)
   number("dplbar", positive, "a length in km above 0, or null", nullable = TRUE)
