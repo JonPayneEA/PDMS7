@@ -123,6 +123,38 @@ that is confirmed, the transformed sets are scored as a diagnostic; once it is, 
 candidates, with the transformation's lambda and offset recorded in the hand-off beside the
 coefficients, as FEWS would need them.
 
+### What the Delft-FEWS documentation says (read 2026-12-06)
+
+From "08 Error Correction Module (ARMA)" (publicwiki.deltares.nl, page 8683839, version 32,
+April 2023) and "AR Module Background information" (page 8683548, version 17, May 2019):
+
+- **Two methods.** `autoOrderMethod` fits an AR model, its order chosen automatically up to
+  `order_ar` or fixed when `orderSelection` is false. `fixedOrderMethod` takes `order_ar` and
+  `order_ma` with a `correctionModel` of none, ARMA, systematic, ARMA plus systematic, and
+  either ARMA with a log transformation; its page says "The moving average model is not
+  operational yet."
+- **MA terms.** `autoOrderMethod` also has `order_ma`, with a rule for trying AR and MA orders
+  together. The background page lists `Order_MA: 0`. So the pages leave it unclear whether a
+  fixed ARMA set runs in FEWS; the user's word is that IMFS takes MA terms. To confirm against
+  an IMFS configuration: a `parameters` block with `type` ma rows.
+- **Fixed coefficients.** By default FEWS estimates the set at each run from the historic
+  period (Burg's method, order by CIC, after Broersen's ARMASA). `parameters` fixes them: one
+  `parameter` a coefficient, with `type` (ar), `order` and the value. The example is AR(3):
+  1.844, -1.142, 0.27249, with `orderSelection` false.
+- **Box-Cox.** `autoOrderMethod` takes `boxcoxTransformation` (true or false) and `lambda`
+  (0 is the natural log; 0 to 0.5 "often used"). No offset is documented. The pages say the
+  residuals are transformed, yet a residual can be negative, which a Box-Cox transformation
+  cannot take unless lambda is 1; whether FEWS transforms the flows and then takes the
+  residual needs checking against FEWS itself. `fixedOrderMethod` offers only the log.
+- **Other options.** `subtractMean` (the background page recommends it); `minResult` and
+  `maxResult`, the limits on the updated flow (this module's `lower_limit`); `minObserved`
+  and `maxObserved`, which drop observed values outside them; `interpolationOptions` for gaps
+  in the observed flow; `ignoreDoubtful`.
+
+Consequences for 0.77.0: the Box-Cox sets record `lambda` and no offset, and leave out steps
+where the flow is 0 when lambda is 0; the hand-off writes the recommended set as FEWS'
+`parameters` block; and `subtractMean` is tried as a diagnostic.
+
 ## Order of work
 
 1. `read_postproc_settings()`, the template, `new_catchment()` writing it.
