@@ -39,6 +39,6 @@ Collate: 'utils.R' 'distributions.R' 'distributions_part3.R' 'distributions_part
         'well_level.R' 'camels.R' 'site_settings.R' 'rain_settings.R' 'calibration_inputs.R' 'calibration_mask.R' 'review.R' 'catchment.R' 'rating_settings.R' 'rating_review.R'
         'calib_common.R' 'calib_checks.R' 'calib_calibrate.R' 'calib_diagnose.R'
         'calib_uncertainty.R' 'postproc_settings.R' 'postproc_core.R'
-        'postprocess_site.R'
+        'postprocess_site.R' 'postproc_diagnostics.R'
 Config/roxygen2/version: 8.1.0
 RoxygenNote: 7.3.3
