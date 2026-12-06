@@ -8,7 +8,8 @@
 # Flode Module: standalone; target reach.forcing
 # Author:       pdmS7 contributors
 # Created:      2026-11-30
-# Modified:     2026-12-06 - postproc.yml and postprocess_site(), 7_postprocessing
+# Modified:     2026-12-06 - postproc.yml and postprocess_site(), 7_postprocessing; the ARMA
+#               set and the diagnostics of 0.77.0
 #               2026-12-05 - rewritten for the catchment layout: new_catchment(), one call a
 #               module, and a batch whose basins are catchment folders holding 4_calibration
 #               2026-12-05 - rating.yml and review_rating() in where next
@@ -307,9 +308,10 @@ uncertainty <- input_uncertainty(settings) # 6_uncertainty: rain and evaporation
 # The starter script calibrate_site.R makes the same four calls, for those who prefer to
 # source() a script; new_site() points to it.
 
-# The error correction, from postproc.yml: three AR sets checked and scored at lead times of 1
-# to 6 hours, and one recommended for sign-off. It needs reach.postproc. The practice data are
-# hourly, so the hand-off says the sets are for testing only: IMFS runs at 15 minutes.
+# The error correction, from postproc.yml: three AR sets and an ARMA set checked and scored at
+# lead times of 1 to 6 hours, and one recommended for sign-off. It needs reach.postproc. The
+# practice data are hourly, so the hand-off says the sets are for testing only: IMFS runs at
+# 15 minutes.
 if (requireNamespace("reach.postproc", quietly = TRUE)) {
   corrected <- postprocess_site(settings)   # 7_postprocessing: the AR error correction
   corrected$sets

@@ -314,14 +314,15 @@ heading over the gauges that build the averages. The words are the same, the job
 
 [postprocess_site()] reads it, beside `site.yml` in a catchment's folder, and writes
 `7_postprocessing` from the model in `4_calibration` and the floods `3_checks` kept. With no
-`postproc.yml`, it takes the defaults. Three candidate AR sets are checked and scored, and one
-is recommended for sign-off; the module never adopts one.
+`postproc.yml`, it takes the defaults. Three candidate AR sets and an ARMA set are checked and
+scored, and one is recommended for sign-off; the module never adopts one.
 
 | Group | Keys | What for |
 |---|---|---|
 | `scoring` | `lead_times_h`, `key_lead_h`, `lower_limit` | the lead times scored, the one the recommendation is judged at, and the flow below which an update is held |
-| `sets` | `candidates`, `order` | which of `default`, `family` and `fitted` to try, and the fitted set's order |
+| `sets` | `candidates`, `order`, `ma_order` | which of `default`, `family`, `fitted` and `arma` to try, the AR order of the fitted and ARMA sets, and the ARMA set's MA order |
 | `feh` | `propwet`, `dplbar`, `dpsbar`, `urbext` | FEH descriptors, to check the model's time to peak; all three of the first or none |
+| `diagnostics` | `boxcox_lambda`, `warning_thresholds_m3s` | the power the sets are tried at on Box-Cox flows, and the flows the warnings are scored at with updating (null takes `site.yml`'s) |
 | `proof_of_concept` | `et_ar`, `et_ar_window_h`, `et_ar_trigger_mm`, `regime_sets` | methods IMFS cannot run today, recorded as not operational and never recommended |
 
 The sets and their checks are for 15-minute models, as IMFS runs them. A model at another step

@@ -1,3 +1,35 @@
+# pdmS7 0.77.0
+
+- **An ARMA set among the candidates in `7_postprocessing`.** Item 1 of
+  `postprocessing-plan.md`: an ARMA set fitted to the calibration floods with reach.postproc
+  0.13.0's `fit_arma_from_events()`, AR order `order` and MA order `ma_order` (1 by default).
+  It is checked on its AR part's roots and for an invertible MA part, and scored at each lead
+  time as the AR sets are, from the errors and the innovations. The rule is unchanged: within
+  2% the simpler set wins, and an AR set counts as simpler than the ARMA set. pdmS7 takes it
+  that IMFS runs MA terms; the FEWS pages leave that unclear.
+- **The hand-off as FEWS takes it.** The recommended set is written as FEWS' `parameters`
+  block (`orderSelection` false, `order_ar`, `order_ma`, one row a coefficient with its type
+  and order), with the equation the coefficients solve.
+- **Six diagnostics** (items 9, 11, 13, 14, 15 and 16), each a table in `tables/` and a line in
+  the report:
+  - `transformed_sets.csv`: each set on Box-Cox flows (`boxcox_lambda`, 0.3 by default, no
+    offset, as FEWS documents it) and with the calibration window's mean error subtracted, as
+    FEWS' `subtractMean` does. Box-Cox stays a diagnostic until FEWS' handling is confirmed.
+  - `yearly_sets.csv`: a set fitted to each water year's floods.
+  - `warnings_updated.csv`: hits, misses and false alarms at the warning thresholds with each
+    set's update at each lead time, against none. The thresholds are
+    `warning_thresholds_m3s`, else `site.yml`'s, else stand-ins at half QMED and QMED.
+  - `innovation_band.csv`: the 95% band the innovations give at each lead time, and how often
+    it covers the flow over the validation window and its floods.
+  - `rain_error_updates.csv`: the updates with the rain 10% out, as `input_uncertainty()` runs
+    the model.
+  - `calibration_runs_correction.csv`: the correction each of the latest 30 calibration runs
+    needs with the set judged.
+- `postproc.yml` gains `ma_order` under `sets`, and a `diagnostics` group with
+  `boxcox_lambda` and `warning_thresholds_m3s`. `candidates` takes `arma`, and has it by
+  default.
+- reach.postproc is suggested at 0.13.0 or later.
+
 # pdmS7 0.76.0
 
 - **The error correction as a module.** The last step of `catchment-layout-design.md`, as

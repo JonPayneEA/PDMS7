@@ -118,6 +118,10 @@ Item 1, settled on 2026-12-06: IMFS (FEWS) takes MA terms, so an ARMA set fitted
 floods is a candidate in 0.77.0, judged by the same rule as the AR sets. Within 2%, an AR set
 counts as simpler than an ARMA set.
 
+Item 1, MA terms, settled on 2026-12-06: the module takes it that IMFS runs a fixed ARMA set,
+as the user has it, though the FEWS pages leave it unclear (below). Before an ARMA set goes
+live, the `parameters` block with `type` ma rows is entered as FEWS takes it.
+
 Item 9, open: FEWS may take a Box-Cox transformation of the flow before the error model. Until
 that is confirmed, the transformed sets are scored as a diagnostic; once it is, they become
 candidates, with the transformation's lambda and offset recorded in the hand-off beside the
@@ -184,6 +188,27 @@ where the flow is 0 when lambda is 0; the hand-off writes the recommended set as
   (item 4) use the best set that passes, else the best of all, and the report says which.
 - Event-triggered AR forecasts from an origin each hour on every validation flood's rising
   limb, with the rain as it fell: a perfect rain forecast, which flatters it.
+
+### As built in 0.77.0
+
+- The ARMA set is held as its AR part, which the roots, the checks, the root contributions and
+  the plots take, with its MA coefficients beside it. It passes only if its AR part passes
+  `assess()` and its MA part is invertible. Its scores come from pdmS7's own
+  `.pp_fixed_lead_arma()`, which a test holds equal to `fixed_lead_arma()`.
+- The proofs of concept forecast with AR sets, so when the ARMA set is the one judged they
+  compare against the best AR set.
+- Box-Cox (item 9) and the mean subtracted are tried on every set. The fixed sets (default,
+  family) keep their coefficients; the fitted and ARMA sets are fitted again to the transformed
+  or centred errors. The mean is the calibration window's, where FEWS takes each run's
+  historic period.
+- The year-by-year sets (item 11) use every complete flood in the record, by water year.
+- The warnings (item 13) are scored over the validation window with `pdm_threshold_scores()`.
+  Where a set cannot update, for a missing error, the flow is left as simulated.
+- The band (item 14) is the update plus and minus the normal quantile times sigma times the
+  root of the summed squared impulse weights; sigma is the root mean square of each set's
+  one-step innovations in the calibration window. It is as wide in a flood as out of one.
+- The calibration runs (item 16) are the latest 30 that hold a model, each run with the set
+  judged held fixed, as IMFS would apply one set to whichever model goes live.
 
 ## What does not change
 

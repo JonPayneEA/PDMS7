@@ -1,18 +1,20 @@
 # ============================================================ #
 # Tool:         postprocess_site
 # Description:  postprocess_site(): the 7_postprocessing module. AR error correction on the
-#               model in 4_calibration: three candidate sets checked and scored at fixed lead
-#               times, a recommendation for sign-off, the diagnostics, and two proofs of
-#               concept recorded as not operational
+#               model in 4_calibration: three AR sets and an ARMA set checked and scored at
+#               fixed lead times, a recommendation for sign-off, the diagnostics, and two
+#               proofs of concept recorded as not operational
 # Flode Module: standalone; target reach.hydro
 # Author:       pdmS7 contributors
 # Created:      2026-12-06
+# Modified:     2026-12-06 - 0.77.0: the ARMA set, its FEWS parameters block, and the
+#               diagnostics in postproc_diagnostics.R
 # Tier:         1
 # Inputs:       Settings from read_site_settings() and read_postproc_settings(); 3_checks'
 #               floods and 4_calibration's candidate
 # Outputs:      7_postprocessing: report.html, summary.md, handoff.yml, settings_used.yml,
 #               tables/ and plots/; a pdm_postprocessing list
-# Dependencies: data.table, yaml, reach.postproc (suggested)
+# Dependencies: data.table, yaml, reach.postproc 0.13.0 or later (suggested)
 # ============================================================ #
 
 #' Error correction for a site's model
@@ -21,20 +23,25 @@
 #' correction as IMFS updates a forecast: the error between the observed and the simulated flow,
 #' carried forward by an autoregressive set of coefficients. The methods are reach.postproc's.
 #'
-#' Three candidate sets are built: the EA 2024 default; the default family, its principal
+#' Four candidate sets are built: the EA 2024 default; the default family, its principal
 #' decay the model's time to peak ([pdm_response_time()]) at the median flood peak, checked
-#' against the FEH's when `postproc.yml` gives the descriptors; and a set fitted to the errors
-#' in the calibration floods `3_checks` kept. Each is checked with `reach.postproc::assess()`
-#' and scored at each lead time over the validation window and its floods. The steps the
+#' against the FEH's when `postproc.yml` gives the descriptors; a set fitted to the errors in
+#' the calibration floods `3_checks` kept; and an ARMA set fitted to the same floods. Each is
+#' checked with `reach.postproc::assess()`, the ARMA set on its AR part and for an invertible MA
+#' part, and scored at each lead time over the validation window and its floods. The steps the
 #' calibration left out (the mask) are left out of the errors.
 #'
 #' The recommendation: of the sets that pass the checks, the one with the lowest mean absolute
-#' error over the validation floods at the key lead time; a simpler set within 2% of it wins;
-#' none when none beats no updating. It is a recommendation for sign-off, never adopted.
+#' error over the validation floods at the key lead time; a simpler set within 2% of it wins,
+#' an AR set over the ARMA set; none when none beats no updating. It is a recommendation for
+#' sign-off, never adopted. The hand-off writes it as FEWS' `parameters` block.
 #'
 #' The diagnostics: what each root contributes at each lead time; how often the update meets
 #' the lower limit; the sets against the published default family; the error's structure, and
-#' what the update leaves of it; each flood's timing error against the gain from updating.
+#' what the update leaves of it; each flood's timing error against the gain from updating; the
+#' sets on Box-Cox flows and with the mean error subtracted; the fitted set year by year;
+#' warnings with updating; the band the innovations give and how often it covers the flow; the
+#' updates with the rain 10% out; and the correction each calibration run needs.
 #'
 #' Two proofs of concept, which IMFS cannot run today: event-triggered AR, switched by the
 #' rain, and sets fitted to rising limbs, recessions and seasons apart. Each is headed "Proof
@@ -107,7 +114,8 @@ postprocess_site <- function(settings, postproc = NULL) {
   forcing <- d$forcing
   time <- forcing$time
   flow <- d$flow
-  model <- .calib_project(s)$model
+  project <- .calib_project(s)
+  model <- project$model
   keep <- .calib_scoring(s, d)$mask$keep
   simulated <- run_pdm(model, forcing[c("rain", "pet")], initial_state(model, 0.5))$output$q_m3s
   observed <- ifelse(keep, flow, NA_real_)
@@ -140,9 +148,10 @@ postprocess_site <- function(settings, postproc = NULL) {
   }
   note("## 7. Error correction", "",
        paste("IMFS corrects a forecast with the error between the observed and the simulated",
-             "flow, carried forward by an autoregressive (AR) set of coefficients. This module",
-             "builds three candidate sets, checks each, scores each at fixed lead times over",
-             "the validation window, and recommends one for sign-off. It never adopts one."),
+             "flow, carried forward by an autoregressive (AR) set of coefficients, or by an",
+             "ARMA set, which also carries the last innovations. This module builds the",
+             "candidate sets, checks each, scores each at fixed lead times over the validation",
+             "window, and recommends one for sign-off. It never adopts one."),
        "", step_note, "",
        sprintf(paste("- Floods: %d kept by 3_checks, %d in the calibration window (%d complete,",
                      "used to fit) and %d in the validation window (used to score)."),
@@ -164,6 +173,10 @@ postprocess_site <- function(settings, postproc = NULL) {
   response <- pdm_response_time(model, flow = peak_ref, feh_time_to_peak_h = feh_tp)
   time_to_peak <- response$time_to_peak_h
   dropped <- list()
+  flood_segments <- function() {
+    .check(nrow(fit_floods) > 0, "no complete flood in the calibration window to fit to")
+    lapply(seq_len(nrow(fit_floods)), function(i) errors[fit_floods$start[i]:fit_floods$end[i]])
+  }
   build <- function(name) {
     tryCatch(switch(
       name,
@@ -172,25 +185,54 @@ postprocess_site <- function(settings, postproc = NULL) {
         time_to_peak, units = "hours", time_step_minutes = step_min,
         label = sprintf("Default family, %.1f h decay", time_to_peak)),
       fitted = {
-        .check(nrow(fit_floods) > 0, "no complete flood in the calibration window to fit to")
-        segments <- lapply(seq_len(nrow(fit_floods)), function(i) {
-          errors[fit_floods$start[i]:fit_floods$end[i]]
-        })
+        segments <- flood_segments()
         rp$fit_ar_from_events(segments, order = as.integer(pp$order), weighting = "variance",
                               label = sprintf("Fitted to %d floods", length(segments)))
+      },
+      arma = {
+        .check(utils::packageVersion("reach.postproc") >= "0.13.0",
+               "it needs reach.postproc 0.13.0 or later")
+        segments <- flood_segments()
+        # fit_arma_from_events() warns when its MA part is not invertible; the checks below
+        # say so in the report instead.
+        suppressWarnings(rp$fit_arma_from_events(
+          segments, ar_order = as.integer(pp$order), ma_order = as.integer(pp$ma_order),
+          weighting = "variance",
+          label = sprintf("ARMA(%d,%d) fitted to %d floods", as.integer(pp$order),
+                          as.integer(pp$ma_order), length(segments))))
       }), error = function(e) {
         dropped[[name]] <<- sub("\\.$", "", conditionMessage(e))
         NULL
       })
   }
-  sets <- Filter(Negate(is.null), stats::setNames(lapply(pp$candidates, build), pp$candidates))
-  .check(length(sets) > 0, paste("No candidate set could be built:",
-                                 paste(names(dropped), unlist(dropped), collapse = "; ")))
+  built <- Filter(Negate(is.null), stats::setNames(lapply(pp$candidates, build), pp$candidates))
+  .check(length(built) > 0, paste("No candidate set could be built:",
+                                  paste(names(dropped), unlist(dropped), collapse = "; ")))
+  # An ARMA set is held as its AR part, which the roots, the checks and the plots take, and its
+  # MA coefficients beside it; an AR set's MA part is empty.
+  is_arma <- vapply(built, function(x) !is.null(rp$ARMAParameterSet) &&
+                      S7::S7_inherits(x, rp$ARMAParameterSet), TRUE)
+  sets <- Map(function(x, arma) {
+    if (arma) rp$ar_parameters(x@ar@coefficients, label = x@label) else x
+  }, built, is_arma)
+  ma <- Map(function(x, arma) if (arma) unname(x@ma) else numeric(), built, is_arma)
+  innovations <- Map(function(x, arma) if (arma) rp$arma_innovations(errors, x), built, is_arma)
+  correct <- function(n, lead, e = errors, r = innovations[[n]]) {
+    .pp_fixed_lead_arma(e, r, sets[[n]]@coefficients, ma[[n]], lead)
+  }
   assess_set <- function(x) {
     rp$assess(x, time_step_minutes = step_min, maximum_decay_time = crit$maximum_decay_time,
               minimum_useful_decay_time = crit$minimum_useful_decay_time)
   }
   checks <- lapply(sets, assess_set)
+  # An ARMA set must also be invertible, or its innovations cannot be recovered from the errors.
+  invertible <- vapply(ma, function(b) rp$ma_invertibility(b)$invertible, TRUE)
+  passed <- vapply(checks, function(a) a@passed, TRUE) & invertible
+  check_text <- vapply(names(sets), function(n) {
+    a <- checks[[n]]
+    if (invertible[[n]]) return(a@summary)
+    paste0(if (a@passed) "Fail: " else paste0(a@summary, "; "), "the MA part is not invertible")
+  }, "")
   root_tables <- lapply(sets, function(x) rp$roots(x, time_step_minutes = step_min)@table)
 
   # ---- The scores ---------------------------------------------------------------------------
@@ -200,8 +242,8 @@ postprocess_site <- function(settings, postproc = NULL) {
   key_steps <- leads[match(pp$key_lead_h, pp$lead_times_h)]
   .check(!is.na(key_steps), sprintf(paste("key_lead_h, %g hours, is not a whole number of the",
                                           "model's %g-minute steps"), pp$key_lead_h, step_min))
-  corrections <- lapply(sets, function(x) {
-    lapply(stats::setNames(leads, leads), function(L) .pp_fixed_lead(errors, x@coefficients, L))
+  corrections <- lapply(stats::setNames(names(sets), names(sets)), function(n) {
+    lapply(stats::setNames(leads, leads), function(L) correct(n, L))
   })
   scores <- do.call(rbind, lapply(names(sets), function(n) {
     do.call(rbind, lapply(seq_along(leads), function(j) {
@@ -220,8 +262,10 @@ postprocess_site <- function(settings, postproc = NULL) {
     a_1 = vapply(sets, function(x) unname(x@coefficients[1]), 0),
     a_2 = vapply(sets, function(x) unname(c(x@coefficients, 0)[2]), 0),
     a_3 = vapply(sets, function(x) unname(c(x@coefficients, 0, 0)[3]), 0),
-    passed = vapply(checks, function(a) a@passed, TRUE),
-    checks = vapply(checks, function(a) a@summary, ""),
+    b_1 = vapply(ma, function(b) c(b, 0)[1], 0),
+    b_2 = vapply(ma, function(b) c(b, 0, 0)[2], 0),
+    passed = unname(passed),
+    checks = unname(check_text),
     eligible = normal | names(sets) != "default",
     mae_none = at_key$mae_none[match(names(sets), at_key$set)],
     mae_updated = at_key$mae_updated[match(names(sets), at_key$set)],
@@ -239,9 +283,10 @@ postprocess_site <- function(settings, postproc = NULL) {
   }))
   data.table::fwrite(roots_out, out("roots.csv"))
 
-  colours <- c(none = "#0072B2", default = "#E69F00", family = "#009E73", fitted = "#CC79A7")
+  colours <- c(none = "#0072B2", default = "#E69F00", family = "#009E73", fitted = "#CC79A7",
+               arma = "#D55E00")
   .calib_png(out("roots.png"), function() {
-    .pp_draw_roots(sets, checks, root_tables, colours, step_min)
+    .pp_draw_roots(sets, checks, root_tables, colours, step_min, set_table)
   }, width = 600 * length(sets), height = 720)
   .calib_png(out("lead_times.png"), function() {
     .pp_draw_leads(scores, set_table, colours, pp$key_lead_h, recommendation$set)
@@ -252,7 +297,8 @@ postprocess_site <- function(settings, postproc = NULL) {
   if (nrow(val_floods) && !is.na(shown)) {
     .calib_png(out("floods_updated.png"), function() {
       .pp_draw_floods(val_floods, sets, shown, time, observed, simulated, errors, colours, dt,
-                      origin_h = 2 * pp$key_lead_h, horizon_h = max(pp$lead_times_h))
+                      origin_h = 2 * pp$key_lead_h, horizon_h = max(pp$lead_times_h),
+                      ma = ma[[shown]], innovations = innovations[[shown]])
     }, width = 1800, height = 720)
   }
 
@@ -285,8 +331,8 @@ postprocess_site <- function(settings, postproc = NULL) {
   note("### The recommendation", "",
        paste("Of the sets that pass the checks, the one with the lowest mean absolute error over",
              "the validation floods at the key lead time; a simpler set within 2% of it wins",
-             "(the EA default over the family, the family over the fitted); none when none",
-             "beats no updating."), "",
+             "(the EA default over the family, the family over the fitted, an AR set over the",
+             "ARMA set); none when none beats no updating."), "",
        sprintf("- Recommended: %s. %s", rec_label, recommendation$reason),
        "- For sign-off: nothing is adopted until it is signed off.",
        if (!normal) {
@@ -374,11 +420,11 @@ postprocess_site <- function(settings, postproc = NULL) {
   # What the update leaves: the error one step ahead after updating, over the validation
   # window. A set that captures the error's structure leaves steps that are unrelated.
   leftover <- do.call(rbind, lapply(names(sets), function(n) {
-    one <- .pp_fixed_lead(errors, sets[[n]]@coefficients, 1L)
+    one <- correct(n, 1L)
     left <- rep(NA_real_, length(errors))
     left[val_rows] <- errors[val_rows] - one[val_rows]
     if (sum(is.finite(left)) <= steps_max + 1) return(NULL)
-    lb <- .pp_ljung_box(left, steps_max, fitdf = sets[[n]]@order)
+    lb <- .pp_ljung_box(left, steps_max, fitdf = sets[[n]]@order + length(ma[[n]]))
     data.frame(set = n, lags = steps_max, statistic = lb[["statistic"]], df = lb[["df"]],
                p_value = lb[["p_value"]], steps = lb[["steps"]],
                acf_first_lag = stats::acf(left, lag.max = 1, plot = FALSE,
@@ -407,6 +453,63 @@ postprocess_site <- function(settings, postproc = NULL) {
       .pp_draw_timing(timing, set_table$label[set_table$set == judged], pp$key_lead_h)
     })
   }
+
+  # The diagnostics added in 0.77.0 (postproc_diagnostics.R).
+  say("   Box-Cox, the mean, year by year, warnings, the band, rain errors, the runs")
+  transformed <- .pp_transformed(rp, pp, sets, ma, set_table, observed, simulated, errors, in_cal,
+                                 fit_floods, val_flood_rows, key_steps, out)
+  yearly <- .pp_yearly(rp, pp, floods, errors, time, dt, step_min, crit, out)
+  thresholds <- .pp_thresholds(pp, s, flow, time, dt)
+  warnings_table <- .pp_warnings(thresholds, set_table, corrections, flow, simulated, val_rows,
+                                 leads, dt, out)
+  band <- .pp_band(set_table, sets, ma, correct, corrections, errors, in_cal, val_rows,
+                   val_flood_rows, leads, dt, out)
+  rain_table <- .pp_rain_errors(rp, model, forcing, observed, sets, ma, val_flood_rows,
+                                key_steps, out)
+  runs_table <- if (!is.na(judged)) {
+    .pp_runs_need(rp, project$project, observed, forcing, unname(sets[[judged]]@coefficients),
+                  ma[[judged]], val_flood_rows, key_steps, out)
+  }
+  judged_label <- if (!is.na(judged)) set_table$label[set_table$set == judged] else "none"
+  band_key <- band[abs(band$lead_h - pp$key_lead_h) < 1e-9, ]
+  rain_key <- if (!is.na(judged)) rain_table[rain_table$set == judged, ]
+  more_lines <- c(
+    transformed$lines,
+    if (!is.null(yearly)) yearly$lines,
+    if (!is.na(judged)) {
+      .pp_warning_lines(warnings_table, thresholds, judged, judged_label, pp$key_lead_h)
+    },
+    sprintf(paste("- The band the innovations give, %g%%, at %g hours (innovation_band.csv):",
+                  "%s. Coverage near the level means the band is honest; well below, that the",
+                  "errors in floods are larger than the record's."), 100 * band_key$level[1],
+            pp$key_lead_h,
+            paste(sprintf("%s covers %s of the validation steps and %s of the flood steps",
+                          set_table$label[match(band_key$set, set_table$set)],
+                          sprintf("%.0f%%", 100 * band_key$coverage),
+                          sprintf("%.0f%%", 100 * band_key$flood_coverage)), collapse = "; ")),
+    if (!is.null(rain_key)) {
+      sprintf(paste("- With the rain 10%% out, as input_uncertainty() runs it, %s at %g hours",
+                    "over the validation floods (rain_error_updates.csv): %s."), judged_label,
+              pp$key_lead_h,
+              paste(sprintf("rain %s, %s against %s", rain_key$rain, .pp_num(rain_key$mae_updated),
+                            .pp_num(rain_key$mae_none)), collapse = "; "))
+    },
+    if (!is.null(runs_table)) {
+      sprintf(paste("- The correction each calibration run needs, %s at %g hours over the",
+                    "validation floods (calibration_runs_correction.csv): %s; the candidate's",
+                    "%s m3/s. A run that needs less correction leaves less for the update to",
+                    "make up."),
+              judged_label, pp$key_lead_h,
+              if (nrow(runs_table) == 1) {
+                sprintf("one run, a mean absolute correction of %.3g m3/s",
+                        runs_table$mean_abs_correction)
+              } else {
+                sprintf("%d runs, the mean absolute correction from %.3g to %.3g m3/s",
+                        nrow(runs_table), min(runs_table$mean_abs_correction, na.rm = TRUE),
+                        max(runs_table$mean_abs_correction, na.rm = TRUE))
+              },
+              .pp_num(runs_table$mean_abs_correction[runs_table$candidate][1]))
+    })
 
   note("### Diagnostics", "",
        "Evidence about the error and the sets; none is a set to deploy.", "",
@@ -445,7 +548,17 @@ postprocess_site <- function(settings, postproc = NULL) {
                        "peak is within an hour of the observed, %s where it is further out."),
                  pp$key_lead_h, .pp_pct(timing$gain_pct[abs(timing$timing_error_h) <= 1]),
                  .pp_pct(timing$gain_pct[abs(timing$timing_error_h) > 1]))
-       }, "")
+       },
+       if ("arma" %in% names(sets)) {
+         paste("- The ARMA set's roots and root contributions are its AR part's; its MA part",
+               if (length(ma$arma) == 1) {
+                 "adds the last innovation, which drops out after one step."
+               } else {
+                 sprintf("adds the last %d innovations, which drop out after %d steps.",
+                         length(ma$arma), length(ma$arma))
+               })
+       },
+       more_lines, "")
   report$plot("root_contributions.png", "What each root contributes")
   report$plot("error_acf.png", "The error's structure")
   report$plot("timing_vs_gain.png", "Each flood's peak timing against the gain from updating")
@@ -453,7 +566,11 @@ postprocess_site <- function(settings, postproc = NULL) {
   # ---- Proofs of concept ---------------------------------------------------------------------
 
   poc <- list()
-  comparison <- judged
+  # The proofs of concept forecast with AR sets, so they compare against one: the judged set,
+  # or, when that is the ARMA set, the best AR set.
+  comparison <- if (identical(judged, "arma")) {
+    .pp_judged(set_table[set_table$set != "arma", ], NA_character_)
+  } else judged
   if (isTRUE(pp$et_ar) && nrow(val_floods) && !is.na(comparison)) {
     say("   Proof of concept: event-triggered AR")
     poc$et_ar <- .pp_et_ar(rp, pp, val_floods, sets[[comparison]], comparison, forcing$rain,
@@ -468,8 +585,10 @@ postprocess_site <- function(settings, postproc = NULL) {
   }
   if (isTRUE(pp$regime_sets) && nrow(val_floods)) {
     say("   Proof of concept: sets by regime and season")
+    ar_sets <- sets[names(sets) != "arma"]
+    if (!length(ar_sets)) ar_sets <- sets
     poc$regime_sets <- .pp_regimes(rp, pp, floods, errors, observed, simulated, time, dt,
-                                   step_min, crit, key_steps, sets, out)
+                                   step_min, crit, key_steps, ar_sets, out)
   }
   if (length(poc)) {
     note("### Proof of concept: not for operational use", "",
@@ -493,6 +612,9 @@ postprocess_site <- function(settings, postproc = NULL) {
   if (!normal) headline <- paste(headline, "(for testing only, not at 15 minutes)")
   set_record <- lapply(seq_len(nrow(set_table)), function(i) {
     list(label = set_table$label[i], coefficients = as.list(sets[[i]]@coefficients),
+         ma_coefficients = if (length(ma[[i]])) {
+           as.list(stats::setNames(ma[[i]], paste0("b_", seq_along(ma[[i]]))))
+         },
          passed = set_table$passed[i], checks = set_table$checks[i],
          may_be_recommended = set_table$eligible[i],
          mae_updated = set_table$mae_updated[i], mae_none = set_table$mae_none[i])
@@ -518,9 +640,14 @@ postprocess_site <- function(settings, postproc = NULL) {
            recommendation = list(
              set = if (is.na(rec)) NULL else rec,
              coefficients = if (!is.na(rec)) as.list(sets[[rec]]@coefficients),
+             ma_coefficients = if (!is.na(rec) && length(ma[[rec]])) {
+               as.list(stats::setNames(ma[[rec]], paste0("b_", seq_along(ma[[rec]]))))
+             },
+             fews = if (!is.na(rec)) .pp_fews_parameters(sets[[rec]]@coefficients, ma[[rec]]),
              reason = recommendation$reason,
              rule = paste("lowest mean absolute error over the validation floods at the key",
-                          "lead time, of the sets that pass; a simpler set within 2% wins"),
+                          "lead time, of the sets that pass; a simpler set within 2% wins, an AR",
+                          "set over the ARMA set"),
              adopted = FALSE),
            diagnostics = list(
              root_contributions = "tables/root_contributions.csv",
@@ -528,7 +655,18 @@ postprocess_site <- function(settings, postproc = NULL) {
              standard_family = "tables/standard_family.csv",
              error_structure = "tables/error_structure.csv",
              update_leftover = "tables/update_leftover.csv",
-             flood_timing_and_gain = if (!is.null(timing)) "tables/flood_timing_and_gain.csv")),
+             flood_timing_and_gain = if (!is.null(timing)) "tables/flood_timing_and_gain.csv",
+             transformed_sets = transformed$record,
+             yearly_sets = if (!is.null(yearly)) yearly$record,
+             warnings_updated = if (!is.null(warnings_table)) {
+               list(file = "tables/warnings_updated.csv", thresholds = as.list(thresholds$levels),
+                    source = thresholds$source)
+             },
+             innovation_band = "tables/innovation_band.csv",
+             rain_error_updates = "tables/rain_error_updates.csv",
+             calibration_runs_correction = if (!is.null(runs_table)) {
+               "tables/calibration_runs_correction.csv"
+             })),
       if (length(poc)) {
         list(proof_of_concept = lapply(poc, function(x) x$record))
       }),
@@ -614,7 +752,7 @@ print.pdm_postprocessing <- function(x, ...) {
 }
 
 # The roots of each set on the complex plane, with the band of decay the checks accept.
-.pp_draw_roots <- function(sets, checks, root_tables, colours, step_min) {
+.pp_draw_roots <- function(sets, checks, root_tables, colours, step_min, set_table) {
   graphics::par(mfrow = c(1, length(sets)), mar = c(4, 4, 4.5, 1), oma = c(2.2, 0, 0, 0))
   th <- seq(0, 2 * pi, length.out = 400)
   r_short <- exp(-1 / (2 * 60 / step_min))
@@ -640,10 +778,12 @@ print.pdm_postprocessing <- function(x, ...) {
                     sprintf("%.1f h", r$effective_decay_time_steps * step_min / 60))
     graphics::text(r$root_real, r$root_imaginary, label, cex = 0.85, col = "#333333",
                    pos = ifelse(r$root_imaginary < 0, 1, 3))
-    graphics::title(sprintf("%s\n%s", sets[[n]]@label,
-                            if (a@passed) "passes every check" else sub("^Fail: ", "fails: ",
-                                                                        a@summary)),
-                    cex.main = 0.95, col.main = if (a@passed) "#333333" else "#D55E00")
+    ok <- set_table$passed[set_table$set == n]
+    graphics::title(sprintf("%s%s\n%s", sets[[n]]@label, if (n == "arma") ", AR part" else "",
+                            if (ok) "passes every check" else {
+                              sub("^Fail: ", "fails: ", set_table$checks[set_table$set == n])
+                            }),
+                    cex.main = 0.95, col.main = if (ok) "#333333" else "#D55E00")
   }
   graphics::mtext(paste("Each point is a root, labelled with how long its part of the error",
                         "takes to fall to 37%. Grey band: decay between 2 and 60 hours."),
@@ -686,7 +826,7 @@ print.pdm_postprocessing <- function(x, ...) {
 
 # The largest validation floods, each updated from one origin before its peak.
 .pp_draw_floods <- function(val_floods, sets, shown, time, observed, simulated, errors, colours,
-                            dt, origin_h, horizon_h) {
+                            dt, origin_h, horizon_h, ma = numeric(), innovations = NULL) {
   big <- val_floods[order(-val_floods$peak_flow), ][seq_len(min(3, nrow(val_floods))), ]
   graphics::par(mfrow = c(1, 3), mar = c(4.2, 4.5, 3, 1))
   horizon <- round(horizon_h / dt)
@@ -696,10 +836,14 @@ print.pdm_postprocessing <- function(x, ...) {
     h <- (w - origin) * dt
     ahead <- origin + seq_len(horizon)
     ahead <- ahead[ahead <= length(time)]
-    seed <- errors[origin - seq_len(sets[[shown]]@order) + 1L]
-    updated <- if (all(is.finite(seed)) && origin > sets[[shown]]@order) {
+    p <- sets[[shown]]@order
+    q <- length(ma)
+    seed <- errors[origin - seq_len(p) + 1L]
+    seed_r <- if (q) innovations[origin - seq_len(q) + 1L] else numeric()
+    updated <- if (all(is.finite(c(seed, seed_r))) && origin > max(p, q)) {
       simulated[ahead] + vapply(seq_along(ahead), function(L) {
-        sum(.pp_lead_weights(sets[[shown]]@coefficients, L) * seed)
+        w <- .pp_arma_lead_weights(sets[[shown]]@coefficients, ma, L)
+        sum(w$errors * seed) + sum(w$innovations * seed_r)
       }, 0)
     } else rep(NA_real_, length(ahead))
     graphics::plot(h, observed[w], type = "n", las = 1,
