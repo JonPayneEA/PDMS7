@@ -68,9 +68,54 @@ the module does; this plan settles what it leaves open.
    `candidates` (`default`, `family`, `fitted`), `order` (3), and `feh:` (`propwet`,
    `dplbar`, `dpsbar`, `urbext`; optional). `new_catchment()` writes it, and
    `read_postproc_settings()` reads it as the other readers do, refusing unknown keys.
-8. **Release.** *Recommended:* one PR, 0.76.0. `catchment_status()` lists `7_postprocessing`.
+8. **Release.** *Recommended:* 0.76.0 for the module, as staged below.
+   `catchment_status()` lists `7_postprocessing`.
    `calibrate_site.R` does not call it, as the forecasting team runs it apart, so the pipeline
    needs no PR.
+
+## The analyses beyond the recommendation
+
+Agreed on 2026-12-06. Each is a table or a plot in `7_postprocessing`, marked in the report
+and the hand-off as one of three kinds:
+
+- **candidate**: a set that may be recommended;
+- **diagnostic**: evidence about the error or the sets, never a set to deploy;
+- **proof of concept**: a method IMFS cannot run today, shown so its value can be judged. Its
+  section of the report is headed "Proof of concept: not for operational use", its tables are
+  named `poc_*.csv`, and the hand-off records it under `proof_of_concept:` with
+  `operational: false`. It is never recommended.
+
+| Item | What | Kind | Where the method lives | Release |
+|---|---|---|---|---|
+| 1 | AR against ARMA: an ARMA set fitted from the floods and scored at each lead time | candidate | reach.postproc 0.13.0: `fit_arma_from_events()`, `fixed_lead_arma()`, an MA invertibility check | 0.77.0 |
+| 2 | What each root contributes at each lead time | diagnostic | reach.postproc: `decompose_ar()`, `response_components()` | 0.76.0 |
+| 3 | Time-jumped AR | left out: not operational | | |
+| 4 | Event-triggered AR, rainfall trigger | proof of concept | reach.postproc: `et_ar_configuration()`, `forecast_et_ar()` | 0.76.0 |
+| 5 | How often the update meets the lower limit, and in which floods | diagnostic | reach.postproc: `apply_ar_update()` | 0.76.0 |
+| 6 | The site's sets against the published default family | diagnostic | reach.postproc: `standard_family_ar_table()` | 0.76.0 |
+| 7 | The error's structure: autocorrelation and partial autocorrelation, whole record, floods, rising limbs and recessions | diagnostic | pdmS7, `stats::acf()` and `stats::pacf()` | 0.76.0 |
+| 8 | What the update leaves: the updated error's autocorrelation and a Ljung-Box test | diagnostic | pdmS7, `stats::Box.test()` | 0.76.0 |
+| 9 | Additive against proportional error: the same sets on the log of the flows | diagnostic | pdmS7 supplies the transformed series to reach.postproc | 0.77.0 |
+| 10 | Sets fitted to rising limbs and recessions apart, and by season | proof of concept | reach.postproc: `fit_ar_from_events()` on each regime | 0.76.0 |
+| 11 | The fitted set year by year: does it hold still? | diagnostic | reach.postproc: `fit_ar_from_events()` a year at a time | 0.77.0 |
+| 12 | Timing against size: each flood's peak timing error against the gain from updating | diagnostic | pdmS7: `event_scores()` | 0.76.0 |
+| 13 | Warnings with updating: hits, misses and false alarms at each lead time | diagnostic | pdmS7: `hindcast_scores()`'s crossings | 0.77.0 |
+| 14 | The band the AR's innovations give, and how often it covers the flow | diagnostic | pdmS7 | 0.77.0 |
+| 15 | The updates under rain errors, as `input_uncertainty()` perturbs them | diagnostic | pdmS7 | 0.77.0 |
+| 16 | How much correction each calibration candidate needs | diagnostic | pdmS7, over `4_calibration`'s runs | 0.77.0 |
+
+### Releases
+
+1. **pdmS7 0.76.0:** the module, the recommendation from the three candidate sets, items 2,
+   5, 6, 7, 8 and 12, and the proofs of concept 4 and 10.
+2. **reach.postproc 0.13.0:** fitting an ARMA set from the floods, scoring it at fixed lead
+   times, and checking its MA part is invertible. Its own PR, with tests against hand
+   calculations.
+3. **pdmS7 0.77.0:** items 1, 9, 11, 13, 14, 15 and 16. `postproc.yml` gains the thresholds
+   for item 13 then.
+
+Open question for item 1: an ARMA set is a candidate only if IMFS takes MA terms. Until that
+is confirmed it is scored as a diagnostic.
 
 ## Order of work
 
